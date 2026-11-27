@@ -5,7 +5,7 @@
 2. Open **Files** and upload `server.js` and `package.json` from this repository. You can also use Wispbyte's GitHub integration if it is available for your server.
 3. Open **Startup** and set the startup command to `npm start` (or `node server.js` if the panel does not install dependencies from package.json automatically).
 4. Install the dependencies from `package.json`. Required packages: `express`, `cors`, `express-rate-limit`, `helmet`, and `socket.io`.
-5. Make sure the app listens on the assigned port. The server reads `process.env.PORT` and falls back to `3000`.
+5. Make sure the app listens on the assigned port. The server reads `process.env.PORT` and falls back to `11914`.
 6. Start the server and check Console/Logs for errors. Use the public HTTPS address provided/configured for your app, if Wispbyte exposes one. The API health check is `/health`.
 
 ## Connect the GitHub Pages website
