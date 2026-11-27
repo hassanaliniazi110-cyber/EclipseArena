@@ -1986,7 +1986,7 @@ html[data-device="ipad"] #shootBtn{display:none!important}
 /* Matchday cinematic refresh: sharper stadium lighting, player cards and reveal pacing. */
 .game-screen .pitch-wrap{position:relative;isolation:isolate;overflow:hidden;border-color:rgba(120,218,255,.32);box-shadow:0 24px 70px rgba(0,0,0,.46),0 0 38px rgba(79,196,255,.12),inset 0 1px rgba(255,255,255,.13);}
 .game-screen .pitch-wrap:before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;background:radial-gradient(ellipse at 50% 0%,rgba(151,221,255,.15),transparent 43%),linear-gradient(180deg,rgba(5,12,25,.08),transparent 45%,rgba(0,0,0,.16));}
-.game-screen .pitch-wrap #pitch,.game-screen .pitch-wrap .apex-3d-canvas{position:relative;z-index:1;}
+.game-screen .pitch-wrap #pitch{position:relative;z-index:1;}.game-screen .pitch-wrap .apex-3d-canvas{position:absolute;z-index:2;}
 .game-screen .game-header{background:linear-gradient(110deg,rgba(9,20,36,.96),rgba(17,32,54,.86));border-color:rgba(125,215,255,.28);box-shadow:0 12px 34px rgba(0,0,0,.28),inset 0 1px rgba(255,255,255,.08);}
 .match-hud{backdrop-filter:blur(12px);border:1px solid rgba(150,222,255,.34);box-shadow:0 10px 28px rgba(0,0,0,.32),0 0 24px rgba(80,190,255,.1);}
 .apex-player-card.draft-player-card{border-width:1.5px;box-shadow:0 14px 32px rgba(0,0,0,.32),inset 0 1px rgba(255,255,255,.12);transition:transform .22s ease,filter .22s ease,box-shadow .22s ease;}
