@@ -240,11 +240,15 @@
   function resize(){
     if(!renderer||!sourceCanvas||!wrap)return;
     const rect=sourceCanvas.getBoundingClientRect(),wr=wrap.getBoundingClientRect();if(rect.width<2||rect.height<2)return;
-    glCanvas.style.left=(rect.left-wr.left)+"px";glCanvas.style.top=(rect.top-wr.top)+"px";
-    glCanvas.style.width=rect.width+"px";glCanvas.style.height=rect.height+"px";
-    hud.style.left=(rect.left-wr.left)+"px";hud.style.top=(rect.top-wr.top)+"px";hud.style.width=rect.width+"px";hud.style.height=rect.height+"px";
-    const w=Math.round(rect.width),h=Math.round(rect.height);
-    if(w!==lastWidth||h!==lastHeight){lastWidth=w;lastHeight=h;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
+    // getBoundingClientRect() includes the page-level CSS zoom. Convert back to
+    // the wrap's CSS-pixel coordinate space before sizing the overlay canvases.
+    const pageZoom=Math.max(.5,Math.min(2,Number.parseFloat(getComputedStyle(document.body).zoom)||1));
+    const left=(rect.left-wr.left)/pageZoom,top=(rect.top-wr.top)/pageZoom;
+    const w=Math.round(rect.width/pageZoom),h=Math.round(rect.height/pageZoom);
+    glCanvas.style.left=left+"px";glCanvas.style.top=top+"px";
+    glCanvas.style.width=w+"px";glCanvas.style.height=h+"px";
+    hud.style.left=left+"px";hud.style.top=top+"px";hud.style.width=w+"px";hud.style.height=h+"px";
+    if(rect.width!==lastWidth||rect.height!==lastHeight){lastWidth=rect.width;lastHeight=rect.height;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
   }
   function place(model,x,y,facing,time,highlight){
     model.position.set((x-.5)*FIELD_WIDTH,0,(y-.5)*FIELD_LENGTH);model.visible=true;
