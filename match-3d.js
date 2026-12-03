@@ -484,7 +484,9 @@
       hud=document.createElement("div");hud.className="apex-3d-hud";
       hud.innerHTML='<div class="apex-3d-scoreboard"><div class="apex-3d-hud-top"><span class="apex-3d-hud-brand">APEX <b>STRIKERS</b></span><span class="apex-3d-hud-live"><i></i> LIVE</span></div><div class="apex-3d-hud-middle"><span class="apex-3d-hud-mode">MATCH</span><strong class="apex-3d-hud-score">0 : 0</strong><span class="apex-3d-hud-clock">00:00</span></div></div><div class="apex-3d-hud-status">BALL IN PLAY</div>';
       wrap.appendChild(hud);hudMode=hud.querySelector(".apex-3d-hud-mode");hudScore=hud.querySelector(".apex-3d-hud-score");hudClock=hud.querySelector(".apex-3d-hud-clock");hudStatus=hud.querySelector(".apex-3d-hud-status");
-      lowPowerMode=window.matchMedia?.("(max-width: 800px)").matches||Number(navigator.hardwareConcurrency||8)<=4||Number(navigator.deviceMemory||8)<=4||Boolean(navigator.connection?.saveData);
+      const isIPad=/iPad/i.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&Number(navigator.maxTouchPoints)>1);
+      const isTouchTablet=Boolean(window.matchMedia?.("(pointer: coarse)").matches&&window.matchMedia?.("(max-width: 1280px)").matches);
+      lowPowerMode=Boolean(isIPad||isTouchTablet||window.matchMedia?.("(max-width: 800px)").matches||Number(navigator.hardwareConcurrency||8)<=4||Number(navigator.deviceMemory||8)<=4||navigator.connection?.saveData);
       renderer=new T.WebGLRenderer({canvas:glCanvas,antialias:!lowPowerMode,alpha:false,powerPreference:"high-performance"});
       renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,lowPowerMode?1:1.5));renderer.shadowMap.enabled=!lowPowerMode;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=!lowPowerMode;renderer.shadowMap.needsUpdate=true;
       renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.22;
