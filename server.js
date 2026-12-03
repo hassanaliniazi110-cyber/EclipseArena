@@ -1119,7 +1119,11 @@ app.post("/api/games/complete",auth,gameLimiter,(req,res)=>{
   // Never trust a score submitted by the browser for currency. Base rewards
   // use server-measured session time so edited requests cannot mint extra gems.
   let reward=Math.min(50,15+Math.floor(elapsed/60000)*5),eventReward=0,eventXp=0,eventId="",eventCard=null;
-  const eventKey=["game-changers","neon-derby","last-line","apex-ascension"].includes(session.eventId)?session.eventId:"";
+  const eventMatchesSessionMode=(session.eventId==="game-changers"||session.eventId==="apex-ascension")?session.mode==="vsattack":session.eventId==="neon-derby"?session.mode==="crossbar":session.eventId==="last-line"?session.mode==="goalkeeping":false;
+  // Event payout requires a successful result reported by the client. This
+  // prevents ordinary failed/back-button claims, but is not anti-cheat: a
+  // modified client can still forge this flag until matches are server-simulated.
+  const eventKey=req.body?.eventCompleted===true&&eventMatchesSessionMode&&["game-changers","neon-derby","last-line","apex-ascension"].includes(session.eventId)?session.eventId:"";
   if(eventKey){
     const period=eventKey==="game-changers"?"week-"+Math.floor(Date.now()/604800000):today;
     req.player.eventClaims=req.player.eventClaims||{};
