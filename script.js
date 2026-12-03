@@ -41,7 +41,7 @@
   const deviceNotice=(()=>{
     const labels={ipad:"iPad detected",iphone:"iPhone detected","android-tablet":"Android tablet detected","android-phone":"Android phone detected",macos:"Mac detected",laptop:"Computer detected","touch-device":"Touchscreen device detected"};
     const exactModel=deviceProfile.modelName||"";
-    const deviceName=exactModel||(deviceProfile.type==="ipad"?"iPad (A16)":(labels[deviceProfile.type]||"Device detected"));
+    const deviceName=exactModel||(labels[deviceProfile.type]||"Device detected");
     const input=deviceProfile.touch?"TOUCH CONTROLS ENABLED":"KEYBOARD CONTROLS ENABLED";
     const el=document.createElement("div");
     el.id="apexDeviceNotice";
@@ -51,7 +51,7 @@
     el.setAttribute("aria-labelledby","apexDeviceName");
     el.innerHTML='<div class="apex-device-notice-content"><span class="apex-device-notice-kicker">APEX STRIKERS · SYSTEM CHECK</span><div class="apex-device-notice-icon" aria-hidden="true">✓</div><p class="apex-device-notice-label">DEVICE DETECTED</p><h1 class="apex-device-name" id="apexDeviceName"></h1><p class="apex-device-detail"></p><span class="apex-device-input"></span><button class="apex-device-continue" type="button">CONTINUE TO APEX STRIKERS <b>↗</b></button><small class="apex-device-limitation"></small></div>';
     el.querySelector(".apex-device-name").textContent=deviceName;
-    el.querySelector(".apex-device-detail").textContent=exactModel?"Model identifier reported by this browser.":(deviceProfile.type==="ipad"?"iPad (A16) is shown from the device model you previously provided. iPadOS does not let the website independently verify the exact model.":"Your browser may hide the exact model, so Apex Strikers shows the detected device family instead.");
+    el.querySelector(".apex-device-detail").textContent=exactModel?"Model identifier reported by this browser.":(deviceProfile.type==="ipad"?"Safari on iPad does not reliably expose the exact hardware model, so Apex Strikers shows the iPad device family.":"Your browser may hide the exact model, so Apex Strikers shows the detected device family instead.");
     el.querySelector(".apex-device-input").textContent=input;
     el.querySelector(".apex-device-limitation").textContent="Your game and account data stay in place. Continue when ready.";
     document.body.appendChild(el);
@@ -161,9 +161,15 @@ const goalkeepers = [
     survival:["Survival saves.","Save as many shots as possible. Hassan makes an almost impossible wall."]
   };
   let selectedPlayer = "Muhammad Arham", selectedGoalkeeper = "David Raya", difficulty = "Pro", mode = "penalty", h2hChallenge="standard";
-  let score = 0, opponentScore = 0, matchMinute = 0, matchAttacks = 0, attempt = 1, aim = {x:.5,y:.055}, power = 78, shotStyle = "power", shotTaken = false, keeperDive = "center", keeperMotion = null, ballAnim = null, animationFrame = 0;
+  let score = 0, opponentScore = 0, matchMinute = 0, matchAttacks = 0, attempt = 1, aim = {x:.5,y:.055}, power = 78, shotStyle = "power", shotTaken = false, shotResolving = false, keeperDive = "center", keeperMotion = null, ballAnim = null, animationFrame = 0;
   const canvas = $("pitch"), ctx = canvas.getContext("2d");
-  let cw = 900, ch = 620, lastResult = "", shotTimer = null, soundOn = false, masterVolume = 0.65, passcodeFailures=0, passcodeLockUntil=0, lastShotReplay=null, celebrationUntil=0;
+  let cw = 900, ch = 620, lastResult = "", shotTimer = null, keeperMotionTimer = null, keeperRecoveryTimer = null, soundOn = false, masterVolume = 0.65, passcodeFailures=0, passcodeLockUntil=0, lastShotReplay=null, celebrationUntil=0;
+  function cancelPendingAttemptTimers(){
+    if(shotTimer!==null){window.clearTimeout(shotTimer);shotTimer=null;}
+    if(keeperMotionTimer!==null){window.clearTimeout(keeperMotionTimer);keeperMotionTimer=null;}
+    if(keeperRecoveryTimer!==null){window.clearInterval(keeperRecoveryTimer);keeperRecoveryTimer=null;}
+    keeperMotion=null;
+  }
   const MATCH_FIELD_WIDTH=84,MATCH_FIELD_LENGTH=130;
   let MATCH_TEAM_FORMATION=[
     {x:.22,y:.71,role:"LW"},{x:.39,y:.61,role:"ST"},
@@ -1444,7 +1450,7 @@ const goalkeepers = [
     $("dailyChallengeBtn").textContent=done?"✓ DAILY COMPLETE":"🎯 DAILY CHALLENGE";
     $("tournamentBtn").textContent=tournamentActive?"🏆 WORLD TOUR · ROUND "+(tournamentWinsThisRun+1)+"/3":"🏆 WORLD TOUR";
   }
-  function launchDailyChallenge(){const rec=dailyRecord();if(rec.date===dateKey()&&rec.done){toast("Daily challenge already completed. Return tomorrow!");renderCareerHub();return;}const opts=["crossbar","penalty","goalkeeping"];dailyChallengeMode=opts[Math.floor(Date.now()/86400000)%opts.length];dailyChallengeActive=true;startMode(dailyChallengeMode);$("feedback").textContent="DAILY CHALLENGE · "+({crossbar:"Hit the crossbar zone.",penalty:"Score this penalty.",goalkeeping:"Make this save."}[dailyChallengeMode]);toast("Daily challenge: "+modeNames[dailyChallengeMode]);}
+  function launchDailyChallenge(){const rec=dailyRecord();if(rec.date===dateKey()&&rec.done){toast("Daily challenge already completed. Return tomorrow!");renderCareerHub();return;}const opts=["crossbar","penalty","goalkeeping"];dailyChallengeMode=opts[Math.floor(Date.now()/86400000)%opts.length];startMode(dailyChallengeMode);dailyChallengeActive=true;$("feedback").textContent="DAILY CHALLENGE · "+({crossbar:"Hit the crossbar zone.",penalty:"Score this penalty.",goalkeeping:"Make this save."}[dailyChallengeMode]);toast("Daily challenge: "+modeNames[dailyChallengeMode]);}
   function launchWorldTour(){tournamentActive=true;tournamentWinsThisRun=0;startMode("vsattack");$("gameTitle").innerHTML="WORLD TOUR <em>ROUND 1</em>";$("controlHeading").textContent="World Tour · Round 1 of 3";$("controlText").textContent="Win this five-attack round to advance. Three round wins earn the World Tour trophy.";toast("WORLD TOUR started · Win 3 rounds to lift the trophy!");renderCareerHub();}
   if($("dailyChallengeBtn"))$("dailyChallengeBtn").addEventListener("click",launchDailyChallenge);if($("tournamentBtn"))$("tournamentBtn").addEventListener("click",launchWorldTour);
   if($("goalkeeperCareerBtn"))$("goalkeeperCareerBtn").addEventListener("click",()=>{startMode("goalkeeping");$("gameTitle").innerHTML="GOALKEEPER <em>CAREER</em>";$("controlHeading").textContent="Goalkeeper Career";$("controlText").textContent="Read the striker, choose your dive, and build your save record.";});
@@ -1806,7 +1812,12 @@ const goalkeepers = [
     await refreshApexLeaderboard();
   }
   async function refreshServerFriends(){const d=await api("/api/friends",{cache:"no-store"});const liveFriends=Array.isArray(d.friends)?d.friends:[];for(const p of liveFriends){const f=savedFriends.find(x=>x.id===p.id);if(f)Object.assign(f,p,{online:Boolean(p.online)});else savedFriends.push({...p,online:Boolean(p.online)});}for(const f of savedFriends){if(!liveFriends.some(p=>p.id===f.id))f.online=false;}try{localStorage.setItem("eclipseFriends",JSON.stringify(savedFriends));}catch(_){}renderFriends();}
-  async function connectOnline(){if(!onlineCfg.base){setServerStatus("Offline mode · online server has not been deployed/configured yet.");return;}if(!/^https:\/\//i.test(onlineCfg.base)){setServerStatus("Blocked: backend configuration must use HTTPS.");return;}if(!onlineCfg.deviceKey){setServerStatus("Secure recovery-key generation is unavailable. Use a modern browser over HTTPS.");return;}setServerStatus("Connecting…");onlineAccountApproved=false;try{const d=await api("/api/register",{method:"POST",body:JSON.stringify({profile:onlineProfile(),deviceKey:onlineCfg.deviceKey})});if(d.deviceKey){onlineCfg.deviceKey=d.deviceKey;try{localStorage.setItem("apexDeviceKey",d.deviceKey);}catch(_){}}if(d.token){onlineCfg.token=d.token;try{localStorage.setItem("eclipseDeviceToken",d.token);}catch(_){}}try{localStorage.setItem("eclipsePlayerId",d.playerId);}catch(_){}playerId=d.playerId;if($("myPlayerId"))$("myPlayerId").textContent=d.playerId;onlineAccountApproved=true;await api("/api/profile",{method:"PUT",body:JSON.stringify({profile:onlineProfile()})});try{const ownedStore=await api("/api/store");syncOwnedCardsToRoster(ownedStore.ownedCards,ownedStore.cardCatalog,ownedStore.cardLevels);}catch(_){}refreshTopGemBalance();refreshCareerVoucherBalance();const sc=document.createElement("script");sc.src=onlineCfg.base+"/socket.io/socket.io.js";sc.onload=()=>{if(!window.io){setServerStatus("Server connected, but live socket client did not load.");return;}if(onlineCfg.socket)onlineCfg.socket.disconnect();onlineCfg.socket=window.io(onlineCfg.base,{auth:{playerId:d.playerId,token:onlineCfg.token},transports:["websocket","polling"]});onlineCfg.socket.on("connect",()=>{setServerStatus("🟢 ONLINE · "+d.playerId);refreshServerFriends().catch(()=>{});refreshApexLeaderboard().catch(()=>{});});onlineCfg.socket.on("connect_error",e=>{setServerStatus("Socket connection error: "+e.message);});onlineCfg.socket.on("friend:status",e=>{const friend=savedFriends.find(f=>f.id===e.playerId);if(friend){friend.online=Boolean(e.online);try{localStorage.setItem("eclipseFriends",JSON.stringify(savedFriends));}catch(_){}renderFriends();}setFriendStatus(e.playerId+" is "+(e.online?"online":"offline"));});onlineCfg.socket.on("friend:invite",invite=>{if(confirm(invite.fromName+" invited you to a friend match. Accept?")){onlineCfg.roomId=invite.roomId;onlineCfg.socket.emit("match:accept",{roomId:invite.roomId});}else onlineCfg.socket.emit("match:decline",{roomId:invite.roomId});});onlineCfg.socket.on("match:ready",e=>{onlineCfg.roomId=e.roomId;onlineCfg.onlineMatch=true;onlineCfg.matchStartAt=Number(e.startAt)||Date.now();setFriendStatus("🟢 Online match connected! Shared 90-second match started.");startMode("headtohead","standard",true);const kickoffPlayers=Array.isArray(e.players)?e.players:[];const kickoff=kickoffPlayers.length?kickoffPlayers[0]===playerId:true;match.hasBall=kickoff;match.rivalHasBall=!kickoff;match.ball=kickoff?{x:match.player.x,y:match.player.y}:{x:match.rival.x,y:match.rival.y};drawPitch();});onlineCfg.socket.on("match:state",e=>{if(!onlineCfg.onlineMatch||e.roomId!==onlineCfg.roomId||!e.state)return;const st=e.state;if(Number.isFinite(Number(e.serverClock)))match.clock=Math.max(match.clock,Number(e.serverClock));if(Number.isFinite(st.x)&&Number.isFinite(st.y)){match.rival={x:Math.max(.08,Math.min(.92,st.x)),y:Math.max(.06,Math.min(.94,1-st.y))};match.rivalGoals=Math.max(0,Math.min(99,Number(st.goals)||0));match.hasBall=Boolean(st.rivalHasBall);match.rivalHasBall=Boolean(st.hasBall);if(Number.isFinite(Number(st.ballX))&&Number.isFinite(Number(st.ballY)))match.ball={x:Math.max(.02,Math.min(.98,Number(st.ballX))),y:Math.max(.02,Math.min(.98,1-Number(st.ballY)))};$("matchScore").textContent=match.playerGoals+" - "+match.rivalGoals;drawPitch();}});onlineCfg.socket.on("match:finished",e=>{const mine=(e.players||[]).find(p=>p.playerId===playerId),other=(e.players||[]).find(p=>p.playerId!==playerId);if(mine&&other){match.playerGoals=Number(mine.goals)||0;match.rivalGoals=Number(other.goals)||0;$("matchScore").textContent=match.playerGoals+" - "+match.rivalGoals;}onlineCfg.onlineMatch=false;onlineCfg.matchStartAt=0;if(match.active)endFullMatch();setFriendStatus("🏁 Match finished. Final score: "+match.playerGoals+" - "+match.rivalGoals);});onlineCfg.socket.on("match:ended",e=>{onlineCfg.onlineMatch=false;setFriendStatus("Friend match ended: "+(e.message||e.reason||"connection closed"));});onlineCfg.socket.on("match:error",e=>{setFriendStatus(e.message);});};sc.onerror=()=>{setServerStatus("Server API connected, but Socket.IO client could not load.");};document.head.appendChild(sc);await refreshServerFriends();await loadApexLiveHub();startApexLeaderboardRefresh();}catch(e){setServerStatus("Could not connect: "+e.message);}}
+  async function connectOnlineOnce(){if(!onlineCfg.base){setServerStatus("Offline mode · online server has not been deployed/configured yet.");return;}if(!/^https:\/\//i.test(onlineCfg.base)){setServerStatus("Blocked: backend configuration must use HTTPS.");return;}if(!onlineCfg.deviceKey){setServerStatus("Secure recovery-key generation is unavailable. Use a modern browser over HTTPS.");return;}setServerStatus("Connecting…");onlineAccountApproved=false;try{const d=await api("/api/register",{method:"POST",body:JSON.stringify({profile:onlineProfile(),deviceKey:onlineCfg.deviceKey})});if(d.deviceKey){onlineCfg.deviceKey=d.deviceKey;try{localStorage.setItem("apexDeviceKey",d.deviceKey);}catch(_){}}if(d.token){onlineCfg.token=d.token;try{localStorage.setItem("eclipseDeviceToken",d.token);}catch(_){}}try{localStorage.setItem("eclipsePlayerId",d.playerId);}catch(_){}playerId=d.playerId;if($("myPlayerId"))$("myPlayerId").textContent=d.playerId;onlineAccountApproved=true;await api("/api/profile",{method:"PUT",body:JSON.stringify({profile:onlineProfile()})});try{const ownedStore=await api("/api/store");syncOwnedCardsToRoster(ownedStore.ownedCards,ownedStore.cardCatalog,ownedStore.cardLevels);}catch(_){}refreshTopGemBalance();refreshCareerVoucherBalance();const sc=document.createElement("script");sc.src=onlineCfg.base+"/socket.io/socket.io.js";sc.onload=()=>{if(!window.io){setServerStatus("Server connected, but live socket client did not load.");return;}if(onlineCfg.socket)onlineCfg.socket.disconnect();onlineCfg.socket=window.io(onlineCfg.base,{auth:{playerId:d.playerId,token:onlineCfg.token},transports:["websocket","polling"]});onlineCfg.socket.on("connect",()=>{setServerStatus("🟢 ONLINE · "+d.playerId);refreshServerFriends().catch(()=>{});refreshApexLeaderboard().catch(()=>{});});onlineCfg.socket.on("connect_error",e=>{setServerStatus("Socket connection error: "+e.message);});onlineCfg.socket.on("friend:status",e=>{const friend=savedFriends.find(f=>f.id===e.playerId);if(friend){friend.online=Boolean(e.online);try{localStorage.setItem("eclipseFriends",JSON.stringify(savedFriends));}catch(_){}renderFriends();}setFriendStatus(e.playerId+" is "+(e.online?"online":"offline"));});onlineCfg.socket.on("friend:invite",invite=>{if(confirm(invite.fromName+" invited you to a friend match. Accept?")){onlineCfg.roomId=invite.roomId;onlineCfg.socket.emit("match:accept",{roomId:invite.roomId});}else onlineCfg.socket.emit("match:decline",{roomId:invite.roomId});});onlineCfg.socket.on("match:ready",e=>{onlineCfg.roomId=e.roomId;onlineCfg.onlineMatch=true;onlineCfg.matchStartAt=Number(e.startAt)||Date.now();setFriendStatus("🟢 Online match connected! Shared 90-second match started.");startMode("headtohead","standard",true);const kickoffPlayers=Array.isArray(e.players)?e.players:[];const kickoff=kickoffPlayers.length?kickoffPlayers[0]===playerId:true;match.hasBall=kickoff;match.rivalHasBall=!kickoff;match.ball=kickoff?{x:match.player.x,y:match.player.y}:{x:match.rival.x,y:match.rival.y};drawPitch();});onlineCfg.socket.on("match:state",e=>{if(!onlineCfg.onlineMatch||e.roomId!==onlineCfg.roomId||!e.state)return;const st=e.state;if(Number.isFinite(Number(e.serverClock)))match.clock=Math.max(match.clock,Number(e.serverClock));if(Number.isFinite(st.x)&&Number.isFinite(st.y)){match.rival={x:Math.max(.08,Math.min(.92,st.x)),y:Math.max(.06,Math.min(.94,1-st.y))};match.rivalGoals=Math.max(0,Math.min(99,Number(st.goals)||0));match.hasBall=Boolean(st.rivalHasBall);match.rivalHasBall=Boolean(st.hasBall);if(Number.isFinite(Number(st.ballX))&&Number.isFinite(Number(st.ballY)))match.ball={x:Math.max(.02,Math.min(.98,Number(st.ballX))),y:Math.max(.02,Math.min(.98,1-Number(st.ballY)))};$("matchScore").textContent=match.playerGoals+" - "+match.rivalGoals;drawPitch();}});onlineCfg.socket.on("match:finished",e=>{const mine=(e.players||[]).find(p=>p.playerId===playerId),other=(e.players||[]).find(p=>p.playerId!==playerId);if(mine&&other){match.playerGoals=Number(mine.goals)||0;match.rivalGoals=Number(other.goals)||0;$("matchScore").textContent=match.playerGoals+" - "+match.rivalGoals;}onlineCfg.onlineMatch=false;onlineCfg.matchStartAt=0;onlineCfg.roomId=null;if(match.active)endFullMatch();setFriendStatus("🏁 Match finished. Final score: "+match.playerGoals+" - "+match.rivalGoals);});onlineCfg.socket.on("match:ended",e=>{onlineCfg.onlineMatch=false;onlineCfg.matchStartAt=0;onlineCfg.roomId=null;setFriendStatus("Friend match ended: "+(e.message||e.reason||"connection closed"));});onlineCfg.socket.on("match:error",e=>{setFriendStatus(e.message);});};sc.onerror=()=>{setServerStatus("Server API connected, but Socket.IO client could not load.");};document.head.appendChild(sc);await refreshServerFriends();await loadApexLiveHub();startApexLeaderboardRefresh();}catch(e){setServerStatus("Could not connect: "+e.message);}}
+  function connectOnline(){
+    if(connectPromise)return connectPromise;
+    connectPromise=connectOnlineOnce().finally(()=>{connectPromise=null;});
+    return connectPromise;
+  }
   renderMatchSquadPicker();
   if($("connectServerBtn"))$("connectServerBtn").addEventListener("click",connectOnline);
   if($("saveNicknameBtn"))$("saveNicknameBtn").addEventListener("click",async()=>{const name=currentDisplayName();if(!nicknameInput||!name||name==="Eclipse Player"&&!nicknameInput.value.trim()){setServerStatus("Enter a name first.");return;}const p=readSavedProfile();p.name=name;if(!writeSavedProfile(p)){setServerStatus("Could not save name; browser storage may be full or blocked.");return;}try{await api("/api/profile",{method:"PUT",body:JSON.stringify({profile:onlineProfile()})});setServerStatus("Name saved on this device and online.");}catch(e){setServerStatus("Name saved on this device. Online sync unavailable.");}});
@@ -1818,7 +1829,7 @@ const goalkeepers = [
   let friendPresenceTimer=null;
   function startFriendPresenceRefresh(){if(friendPresenceTimer)return;friendPresenceTimer=window.setInterval(()=>{if(!document.hidden&&onlineCfg.base&&onlineCfg.token)refreshServerFriends().catch(()=>{});},15000);}
   document.addEventListener("visibilitychange",()=>{if(!document.hidden&&onlineCfg.base&&onlineCfg.token){refreshServerFriends().catch(()=>{});refreshApexLeaderboard().catch(()=>{});}});
-  if(onlineCfg.base){connectPromise=connectOnline();startFriendPresenceRefresh();}else setServerStatus("Offline mode · backend URL is managed in repository configuration.");
+  if(onlineCfg.base){connectOnline();startFriendPresenceRefresh();}else setServerStatus("Offline mode · backend URL is managed in repository configuration.");
   renderCareerHub();renderPlayers();
 
   function syncUniversalTouchControls(){
@@ -1830,14 +1841,17 @@ const goalkeepers = [
     panel.classList.toggle("hidden",!show);
     directions.classList.toggle("hidden",!show||!isKeeper);
     main.classList.toggle("hidden",!show);
-    main.textContent=shotTaken?"NEXT ATTACK →":(isKeeper?"DIVE / SAVE ↗":"SHOOT ↗");
+    main.textContent=shotResolving?"SHOT IN FLIGHT":shotTaken?"NEXT ATTACK →":(isKeeper?"DIVE / SAVE ↗":"SHOOT ↗");
+    main.disabled=shotResolving;
     $("shootBtn")?.classList.toggle("hidden",match.active||deviceProfile.type==="ipad");
   }
   function startMode(nextMode,challenge="standard",liveOnlineMatch=false){
+    cancelPendingAttemptTimers();
+    dailyChallengeActive=false;
     document.documentElement.dataset.activeDevice=deviceProfile.type;
     const isRandomRush=nextMode==="random";
     if(isRandomRush){const choices=["penalty","freekick","longshot","goalkeeping","vsattack","crossbar","survival"];nextMode=choices[Math.floor(Math.random()*choices.length)];}
-    mode=nextMode;h2hChallenge=challenge;shotTaken=false;ballAnim=null;keeperMotion=null;
+    mode=nextMode;h2hChallenge=challenge;shotTaken=false;shotResolving=false;ballAnim=null;keeperMotion=null;
     activeRewardSessionId=null;activeRewardSessionPromise=null;rewardClaimedThisGame=false;activeRewardEventId=pendingApexEventId;pendingApexEventId="";
     if(onlineCfg.base&&onlineCfg.token)activeRewardSessionPromise=api("/api/games/start",{method:"POST",body:JSON.stringify({mode,eventId:activeRewardEventId})}).then(data=>{activeRewardSessionId=data.sessionId;return data.sessionId;}).catch(error=>{activeRewardSessionId=null;activeRewardSessionPromise=null;toast("Online game session could not start: "+error.message);return null;});
     if(!isRandomRush){recentModes=[nextMode,...recentModes.filter(x=>x!==nextMode)].slice(0,5);try{localStorage.setItem("eclipseRecentModes",JSON.stringify(recentModes));}catch(_){}renderModeTools();}
@@ -2114,9 +2128,18 @@ const goalkeepers = [
     }
   }
   function finishAttempt(success,message){
+    if(!shotResolving)return;
+    shotResolving=false;
     shotTaken=true;
-    
-    const daily=dailyRecord();if(dailyChallengeActive&&mode===dailyChallengeMode&&!(daily.date===dateKey()&&daily.done)){try{localStorage.setItem("eclipseDailyChallenge",JSON.stringify({date:dateKey(),done:true,success:Boolean(success),mode}));}catch(_){}dailyChallengeActive=false;message+=" · DAILY CHALLENGE COMPLETED";renderCareerHub();}
+    const daily=dailyRecord();
+    if(dailyChallengeActive&&mode===dailyChallengeMode&&!(daily.date===dateKey()&&daily.done)){
+      if(success){
+        let savedDailyChallenge=false;
+        try{localStorage.setItem("eclipseDailyChallenge",JSON.stringify({date:dateKey(),done:true,success:true,mode}));savedDailyChallenge=true;}catch(_){}
+        if(savedDailyChallenge){dailyChallengeActive=false;message+=" · DAILY CHALLENGE COMPLETED";renderCareerHub();}
+        else message+=" · DAILY CHALLENGE COULD NOT BE SAVED. TRY AGAIN.";
+      }else message+=" · DAILY CHALLENGE NOT COMPLETE · TRY AGAIN";
+    }
 
     if(success)score+=mode==="goalkeeping"?150:100;
     if(mode==="vsattack"&&matchAttacks>=4)claimGameReward(score);
@@ -2134,6 +2157,7 @@ const goalkeepers = [
   }
   function shoot(){
     if(shotTaken)return;
+    shotTaken=true;shotResolving=true;syncUniversalTouchControls();
     const fromX=cw*.5,fromY=ch*.77,toX=aim.x*cw,toY=aim.y*ch;
     const shotPower=shotStyle==="curl"?Math.min(power,68):power;
     const curlAmount=shotStyle==="curl"?(mode==="freekick"?.155:selectedPlayer==="Lamine Yamal"?.145:selectedPlayer==="Lionel Messi"?.17:selectedPlayer==="Zayd Quadri"?.13:.12):0;
@@ -2146,7 +2170,7 @@ const goalkeepers = [
     // Hassan reads the shot perfectly and commits to its actual direction.
     keeperMotion={side:shotSide,targetX:aim.x,start:performance.now(),duration:700};
     drawPitch();
-    setTimeout(()=>{keeperMotion=null;drawPitch();},780);
+    keeperMotionTimer=window.setTimeout(()=>{keeperMotionTimer=null;keeperMotion=null;drawPitch();},780);
 
     const centerBias=Math.abs(aim.x-.5);
     const keeperRating=(goalkeepers.find(g=>g.name===selectedGoalkeeper)||goalkeepers[0]).rating;
@@ -2167,7 +2191,9 @@ const goalkeepers = [
     const hassanWall=selectedGoalkeeper==="Hassan Ali";
     // Shot outcomes are skill-based and repeatable: aim, power, keeper rating and difficulty decide the result.
     const scored=isKeeperMode?false:(mode==="crossbar"?crossbarHit:(!hassanWall&&inGoal&&!keeperSaved));
-    setTimeout(()=>{
+    shotTimer=window.setTimeout(()=>{
+      shotTimer=null;
+      if(!shotResolving)return;
       if(isKeeperMode){
         finishAttempt(false,"Take control of the goalkeeper and choose the correct dive.");
       }else if(mode==="freekick"&&aim.x>.465&&aim.x<.535&&aim.y<.30){
@@ -2184,6 +2210,7 @@ const goalkeepers = [
   }
   function dive(){
     if(shotTaken)return;
+    shotTaken=true;shotResolving=true;syncUniversalTouchControls();
     const targetSide=["left","center","right"][Math.floor(Math.random()*3)];
     aim={x:targetSide==="left"?.28:targetSide==="right"?.72:.5,y:.055+Math.random()*.08};
     const isHassan=selectedGoalkeeper==="Hassan Ali";
@@ -2198,10 +2225,18 @@ const goalkeepers = [
     ballAnim={fromX:cw*.5,fromY:ch*.28,toX:aim.x*cw,toY:aim.y*ch,start:performance.now(),duration:560};
     keeperMotion={side:diveSide,targetX:diveTargetX,start:performance.now(),duration:700};
     drawPitch();
-    const keeperRecovery=setInterval(()=>{if(!keeperMotion)return;drawPitch();},32);
-    setTimeout(()=>{clearInterval(keeperRecovery);finishAttempt(save,save?"INCREDIBLE SAVE! "+selectedGoalkeeper+" reads the shot!":"GOAL CONCEDED. Read the direction next time.");keeperMotion=null;drawPitch();},760);
+    keeperRecoveryTimer=window.setInterval(()=>{if(!keeperMotion)return;drawPitch();},32);
+    shotTimer=window.setTimeout(()=>{
+      if(keeperRecoveryTimer!==null)window.clearInterval(keeperRecoveryTimer);
+      keeperRecoveryTimer=null;shotTimer=null;
+      if(!shotResolving)return;
+      finishAttempt(save,save?"INCREDIBLE SAVE! "+selectedGoalkeeper+" reads the shot!":"GOAL CONCEDED. Read the direction next time.");
+      keeperMotion=null;drawPitch();
+    },760);
   }
   function nextAttempt(){
+    if(shotResolving)return;
+    cancelPendingAttemptTimers();
     if(mode==="vsattack"&&matchAttacks>=5&&tournamentActive){
       const won=Math.floor(score/100)>opponentScore;if(won)tournamentWinsThisRun++;
       if(won&&tournamentWinsThisRun>=3){tournamentActive=false;career.tournamentWins++;career.unlockWins=(career.unlockWins||0)+1;saveCareer();$("feedback").textContent="🏆 WORLD TOUR CHAMPION! Three rounds won. Trophy added to your career.";$("nextBtn").classList.add("hidden");$("shootBtn").classList.remove("hidden");$("shootBtn").textContent="PLAY AGAIN ↻";$("shootBtn").onclick=()=>startMode("vsattack");renderCareerHub();toast("WORLD TOUR CHAMPION!");return;}
@@ -2213,7 +2248,7 @@ const goalkeepers = [
       $("nextBtn").classList.add("hidden");$("shootBtn").classList.remove("hidden");$("shootBtn").textContent="PLAY AGAIN ↻";
       $("shootBtn").onclick=()=>startMode(mode);return;
     }
-    attempt++;shotTaken=false;ballAnim=null;keeperMotion=null;aim={x:.5,y:.055};
+    attempt++;shotTaken=false;shotResolving=false;ballAnim=null;keeperMotion=null;aim={x:.5,y:.055};
     $("shootBtn").classList.toggle("hidden",deviceProfile.type==="ipad");$("shootBtn").textContent=(mode==="goalkeeping"||mode==="survival")?"DIVE / SAVE ↗":"SHOOT ↗";syncUniversalTouchControls();
     $("nextBtn").classList.add("hidden");$("feedback").textContent="Next attack. Make it count.";
     $("roundLabel").textContent=mode==="headtohead"?(matchMinute+10)+"' · MATCH LIVE":mode==="vsattack"?"ATTACK "+(matchAttacks+1)+" / 5":"ATTEMPT "+String(attempt).padStart(2,"0");
@@ -2278,9 +2313,15 @@ const goalkeepers = [
   document.querySelectorAll("[data-difficulty]").forEach(b=>b.addEventListener("click",()=>{difficulty=b.dataset.difficulty;document.querySelectorAll("[data-difficulty]").forEach(x=>x.classList.toggle("selected",x===b));}));
 
   $("playNowBtn").addEventListener("click",()=>{document.querySelector(".mode-section")?.scrollIntoView({behavior:"smooth",block:"start"});toast("Choose a challenge to begin")});
-  $("backBtn").addEventListener("click",()=>{if(mode!=="headtohead"&&mode!=="vsattack"&&!rewardClaimedThisGame)claimGameReward(score);match.active=false;cancelAnimationFrame(animationFrame);$("matchHud").classList.add("hidden");$("matchControls").classList.add("hidden");$("matchCameraControls").classList.add("hidden");resetJoystick();window.ApexMatch3D?.pause?.();$("gameScreen").classList.add("hidden");$("homeScreen").classList.remove("hidden");ballAnim=null;cancelAnimationFrame(animationFrame);window.scrollTo({top:0,behavior:"auto"})});
+  $("backBtn").addEventListener("click",()=>{
+    if(mode==="headtohead"&&onlineCfg.onlineMatch&&onlineCfg.roomId&&onlineCfg.socket?.connected)onlineCfg.socket.emit("match:leave",{roomId:onlineCfg.roomId});
+    onlineCfg.onlineMatch=false;onlineCfg.matchStartAt=0;onlineCfg.roomId=null;
+    dailyChallengeActive=false;cancelPendingAttemptTimers();shotTaken=false;shotResolving=false;
+    if(mode!=="headtohead"&&mode!=="vsattack"&&!rewardClaimedThisGame)claimGameReward(score);
+    match.active=false;cancelAnimationFrame(animationFrame);$("matchHud").classList.add("hidden");$("matchControls").classList.add("hidden");$("matchCameraControls").classList.add("hidden");resetJoystick();window.ApexMatch3D?.pause?.();$("gameScreen").classList.add("hidden");$("homeScreen").classList.remove("hidden");ballAnim=null;cancelAnimationFrame(animationFrame);window.scrollTo({top:0,behavior:"auto"});
+  });
   $("shootBtn").addEventListener("click",()=>{if(mode==="goalkeeping"||mode==="survival")dive();else shoot()});$("nextBtn").addEventListener("click",nextAttempt);
-  $("virtualMainAction")?.addEventListener("click",()=>{if(shotTaken)nextAttempt();else if(mode==="goalkeeping"||mode==="survival")dive();else shoot();});
+  $("virtualMainAction")?.addEventListener("click",()=>{if(shotResolving)return;if(shotTaken)nextAttempt();else if(mode==="goalkeeping"||mode==="survival")dive();else shoot();});
   document.querySelectorAll("[data-virtual-dive]").forEach(b=>b.addEventListener("click",()=>{keeperDive=b.dataset.virtualDive;document.querySelectorAll("[data-virtual-dive]").forEach(x=>x.classList.toggle("selected",x===b));$("feedback").textContent="Dive selected: "+keeperDive.toUpperCase()+". Tap DIVE / SAVE."; }));
 
   $("powerSlider").addEventListener("input",e=>{power=Number(e.target.value);if(shotStyle==="curl"&&power>68){power=68;e.target.value="68";}$("powerReadout").textContent=power+"%";});
@@ -2725,7 +2766,7 @@ const goalkeepers = [
 
   $("soundBtn").addEventListener("click",()=>{soundOn=!soundOn;$("soundBtn").textContent=soundOn?"♫":"♪";if(musicMaster)musicMaster.gain.setTargetAtTime(soundOn?masterVolume:0,musicContext.currentTime,.04);toast(soundOn?"Sound on · volume "+Math.round(masterVolume*100)+"%":"Sound muted. Use + and − keys to change volume.")});
   document.addEventListener("keydown",e=>{if(e.target.matches("input,textarea,select")||e.metaKey||e.ctrlKey||e.altKey)return;if(e.key.toLowerCase()==="r"&&lastShotReplay&&!$("gameScreen").classList.contains("hidden")){ballAnim={...lastShotReplay,start:performance.now()};keeperMotion=null;drawPitch();toast("Replaying last shot");return;}if(e.key==="+"||e.key==="="||e.key==="-"||e.key==="_"){masterVolume=Math.max(0,Math.min(1,masterVolume+(e.key==="-"||e.key==="_"?-.1:.1)));if(musicMaster&&soundOn)musicMaster.gain.setTargetAtTime(masterVolume,musicContext.currentTime,.04);toast("Game volume: "+Math.round(masterVolume*100)+"%");}});
-  $("resetBtn").addEventListener("click",()=>{match.active=false;match.finished=false;cancelAnimationFrame(animationFrame);score=0;attempt=1;shotTaken=false;ballAnim=null;$("scoreValue").textContent="0";toast("Session score reset · Career records and upgrades are saved")});
+  $("resetBtn").addEventListener("click",()=>{cancelPendingAttemptTimers();dailyChallengeActive=false;shotResolving=false;match.active=false;match.finished=false;cancelAnimationFrame(animationFrame);score=0;attempt=1;shotTaken=false;ballAnim=null;$("scoreValue").textContent="0";toast("Session score reset · Career records and upgrades are saved")});
   // A touch-friendly joystick appears only in goalkeeper mode as an extra dive input.
   window.addEventListener("resize",()=>{if(!$("gameScreen").classList.contains("hidden"))resizeCanvas()});
   renderPlayers();
