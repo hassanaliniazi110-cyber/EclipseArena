@@ -1104,6 +1104,8 @@ app.post("/api/games/start",auth,gameLimiter,(req,res)=>{
   const mode=cleanText(req.body?.mode,24),eventId=cleanText(req.body?.eventId,32);
   if(!allowedModes.has(mode))return res.status(400).json({error:"Invalid game mode."});
   if(!allowedEvents.has(eventId))return res.status(400).json({error:"Invalid event."});
+  const eventMode={"game-changers":"vsattack","apex-ascension":"vsattack","neon-derby":"crossbar","last-line":"goalkeeping"};
+  if(eventId&&eventMode[eventId]!==mode)return res.status(400).json({error:"That event cannot be started in this game mode."});
   req.player.gameSession={id:crypto.randomBytes(32).toString("hex"),startedAt:Date.now(),mode,eventId};
   res.set("Cache-Control","no-store");
   res.json({sessionId:req.player.gameSession.id});
