@@ -671,7 +671,33 @@ const goalkeepers = [
     const counters=document.querySelectorAll(".section-count");if(counters[0])counters[0].textContent=count+" / "+players.length+" UNLOCKED";if(counters[1])counters[1].textContent=gcount+" / "+goalkeepers.length+" UNLOCKED";
   }
   function toast(message){const el=$("toast");el.textContent=message;el.classList.add("show");clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.classList.remove("show"),2600)}
-  const career=(()=>{const fresh={attempts:0,goals:0,saves:0,xp:0,players:{},tournamentWins:0,unlockXP:0,unlockWins:0,bestScore:0,achievements:{}};try{const saved=localStorage.getItem("eclipseCareerV3");return saved?Object.assign(fresh,JSON.parse(saved)):fresh;}catch(_){return fresh;}})();
+  const career=(()=>{
+    const fresh={attempts:0,goals:0,saves:0,xp:0,players:{},tournamentWins:0,unlockXP:0,unlockWins:0,bestScore:0,achievements:{}};
+    try{
+      const raw=localStorage.getItem("eclipseCareerV3");
+      if(!raw)return fresh;
+      const saved=JSON.parse(raw);
+      if(!saved||typeof saved!=="object"||Array.isArray(saved))return fresh;
+      const numericFields=["attempts","goals","saves","xp","tournamentWins","unlockXP","unlockWins","bestScore"];
+      numericFields.forEach(key=>{
+        const value=Number(saved[key]);
+        if(Number.isFinite(value))fresh[key]=Math.min(key==="xp"||key==="unlockXP"?10000000:1000000000,Math.max(0,Math.floor(value)));
+      });
+      const validPlayers=new Set([...players,...goalkeepers].map(player=>player.name));
+      if(saved.players&&typeof saved.players==="object"&&!Array.isArray(saved.players)){
+        Object.entries(saved.players).forEach(([name,value])=>{
+          if(!validPlayers.has(name))return;
+          const xp=Number(value);
+          if(Number.isFinite(xp))fresh.players[name]=Math.min(10000000,Math.max(0,Math.floor(xp)));
+        });
+      }
+      const achievementIds=["firstAttempt","firstGoal","hatTrick","keeperWall","xp1000"];
+      if(saved.achievements&&typeof saved.achievements==="object"&&!Array.isArray(saved.achievements)){
+        achievementIds.forEach(id=>{if(saved.achievements[id]===true)fresh.achievements[id]=true;});
+      }
+      return fresh;
+    }catch(_){return fresh;}
+  })();
   const ACADEMY_TEAMMATES=[
     {name:"APEX ACADEMY #8",ovr:90,role:"CM"},
     {name:"APEX ACADEMY #11",ovr:90,role:"LW"},
