@@ -96,7 +96,8 @@ function saveData() {
     profile: p.profile, friends: [...p.friends], gems: p.gems,
     ownedCards: p.ownedCards, cardLevels: p.cardLevels, draftVouchers: p.draftVouchers,
     activeDraft: p.activeDraft, rewardDay: p.rewardDay, rewardGemsToday: p.rewardGemsToday,
-    lastGameClaimAt: p.lastGameClaimAt, eventClaims: p.eventClaims, draftPity: p.draftPity
+    baseRewardGemsToday: p.baseRewardGemsToday, lastGameClaimAt: p.lastGameClaimAt,
+    eventClaims: p.eventClaims, draftPity: p.draftPity
   }));
   const temp = DATA_FILE + ".tmp";
   // Keep the last valid snapshot before replacing the active file.
@@ -229,6 +230,7 @@ function loadData() {
       activeDraft: p.activeDraft && typeof p.activeDraft === "object" ? p.activeDraft : null,
       rewardDay: String(p.rewardDay || ""),
       rewardGemsToday: Math.max(0, Number(p.rewardGemsToday) || 0),
+      baseRewardGemsToday: Math.max(0, Number(p.baseRewardGemsToday) || 0),
       lastGameClaimAt: Math.max(0, Number(p.lastGameClaimAt) || 0),
       eventClaims: p.eventClaims && typeof p.eventClaims === "object" ? p.eventClaims : {},
       draftPity: p.draftPity && typeof p.draftPity === "object" ? p.draftPity : {},
@@ -705,7 +707,7 @@ app.post("/api/register", registerLimiter, (req, res) => {
   const token = crypto.randomBytes(32).toString("hex");
   const safeNewProfile = normalizeProfile({ name: profile.name, player: profile.player, goalkeeper: profile.goalkeeper, ovr: 92 });
   safeNewProfile.ovr = serverOverallFromXp(safeNewProfile.xp);
-  const player = { id, tokenHash: hashToken(token), deviceKeyHash, revokedDeviceKeyHashes: [], approvalStatus: "approved", createdAt: new Date().toISOString(), profile: safeNewProfile, friends: new Set(), gems: 250, draftVouchers: 0, activeDraft: null, ownedCards: ['arham'], cardLevels: { arham: 0 }, rewardDay: '', rewardGemsToday: 0, lastGameClaimAt: 0, eventClaims: {}, gameSession: null };
+  const player = { id, tokenHash: hashToken(token), deviceKeyHash, revokedDeviceKeyHashes: [], approvalStatus: "approved", createdAt: new Date().toISOString(), profile: safeNewProfile, friends: new Set(), gems: 250, draftVouchers: 0, activeDraft: null, ownedCards: ['arham'], cardLevels: { arham: 0 }, rewardDay: '', rewardGemsToday: 0, baseRewardGemsToday: 0, lastGameClaimAt: 0, eventClaims: {}, gameSession: null };
   players.set(id, player);
   tokenToPlayer.set(player.tokenHash, id);
   saveData();
@@ -1110,17 +1112,21 @@ app.post("/api/games/start",auth,gameLimiter,(req,res)=>{
   res.set("Cache-Control","no-store");
   res.json({sessionId:req.player.gameSession.id});
 });
+const BASE_GAME_DAILY_GEM_LIMIT=200;
 app.post("/api/games/complete",auth,gameLimiter,(req,res)=>{
   const session=req.player.gameSession;
   if(!session||req.body?.sessionId!==session.id)return res.status(409).json({error:"No active game reward session."});
   const elapsed=Date.now()-session.startedAt;
-  if(elapsed<5000||elapsed>1800000){req.player.gameSession=null;return res.status(400).json({error:"Play for at least 5 seconds before claiming a reward."});}
+  if(elapsed<20000||elapsed>1800000){req.player.gameSession=null;return res.status(400).json({error:"Play for at least 20 seconds before claiming a reward."});}
   const today=new Date().toISOString().slice(0,10);
-  if(req.player.rewardDay!==today){req.player.rewardDay=today;req.player.rewardGemsToday=0;}
+  if(req.player.rewardDay!==today){req.player.rewardDay=today;req.player.rewardGemsToday=0;req.player.baseRewardGemsToday=0;}
+  req.player.baseRewardGemsToday=Math.max(0,Number(req.player.baseRewardGemsToday)||0);
   if(Date.now()-req.player.lastGameClaimAt<5000){req.player.gameSession=null;saveData();return res.status(429).json({error:"Start the next game and finish it before claiming more gems."});}
   // Never trust a score submitted by the browser for currency. Base rewards
   // use server-measured session time so edited requests cannot mint extra gems.
-  let reward=Math.min(50,15+Math.floor(elapsed/60000)*5),eventReward=0,eventXp=0,eventId="",eventCard=null;
+  const proposedBaseReward=Math.min(50,15+Math.floor(elapsed/60000)*5);
+  const baseReward=Math.min(proposedBaseReward,Math.max(0,BASE_GAME_DAILY_GEM_LIMIT-req.player.baseRewardGemsToday));
+  let reward=baseReward,eventReward=0,eventXp=0,eventId="",eventCard=null;
   const eventMatchesSessionMode=(session.eventId==="game-changers"||session.eventId==="apex-ascension")?session.mode==="vsattack":session.eventId==="neon-derby"?session.mode==="crossbar":session.eventId==="last-line"?session.mode==="goalkeeping":false;
   // Event payout requires the event's completion condition, reported by the
   // client. This blocks ordinary failed/back-button claims, but is not anti-cheat:
@@ -1153,10 +1159,11 @@ app.post("/api/games/complete",auth,gameLimiter,(req,res)=>{
   req.player.gems+=reward;syncAdminGemWallet(req.player);
   req.player.profile.xp=Math.min(10000000,req.player.profile.xp+20+eventXp);
   req.player.profile.ovr=serverOverallFromXp(req.player.profile.xp);
+  req.player.baseRewardGemsToday+=baseReward;
   req.player.rewardGemsToday+=reward;req.player.lastGameClaimAt=Date.now();req.player.gameSession=null;
   saveData();auditEvent(req.player.id,"game_reward_claimed",String(reward));
   if(eventCard)auditEvent(req.player.id,"game_changers_player_awarded",eventCard.id);
-  res.json({gems:syncAdminGemWallet(req.player),unlimitedGems:youtubeAdminPlayers.has(req.player.id),reward,eventReward,eventXp,eventId,eventCard,ownedCards:req.player.ownedCards,cardLevels:req.player.cardLevels,dailyEarned:req.player.rewardGemsToday,dailyLimit:null});
+  res.json({gems:syncAdminGemWallet(req.player),unlimitedGems:youtubeAdminPlayers.has(req.player.id),reward,baseReward,eventReward,eventXp,eventId,eventCard,ownedCards:req.player.ownedCards,cardLevels:req.player.cardLevels,dailyEarned:req.player.rewardGemsToday,baseDailyEarned:req.player.baseRewardGemsToday,dailyLimit:BASE_GAME_DAILY_GEM_LIMIT});
 });
 app.get("/api/leaderboard", auth, (req, res) => {
   const requested=Math.floor(Number(req.query.limit)||1000);
