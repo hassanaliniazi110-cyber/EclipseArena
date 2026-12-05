@@ -829,7 +829,7 @@ app.get("/api/friends", auth, (req, res) => {
   res.json({ friends });
 });
 app.get("/api/players/search", auth, (req, res) => {
-  const query = cleanText(req.query?.q || "", 24).normalize("NFKC").replace(/\\s+/gu, " ").toLocaleLowerCase("en-US");
+  const query = cleanText(req.query?.q || "", 24).normalize("NFKC").replace(/\s+/gu, " ").toLocaleLowerCase("en-US");
   if (query.length < 2) return res.status(400).json({ error: "Enter at least 2 letters to search." });
   const matches = [...players.values()]
     .filter(p => p.id !== req.player.id && p.profile.name.toLocaleLowerCase().includes(query))
