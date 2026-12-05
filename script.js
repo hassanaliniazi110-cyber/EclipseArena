@@ -179,7 +179,76 @@ const goalkeepers = [
     {x:.22,y:.29,role:"RW"},{x:.39,y:.39,role:"ST"},
     {x:.61,y:.39,role:"CAM"},{x:.78,y:.29,role:"LW"}
   ];
-  const match = {active:false,finished:false,clock:0,lastTick:0,lastTackleAt:0,lastAutoTackleAt:0,lastRivalTackleAt:0,player:{x:.5,y:.76},rival:{x:.5,y:.24},ball:{x:.5,y:.76},move:"",moveX:0,moveY:0,sprint:false,hasBall:true,playerGoals:0,rivalGoals:0,rankPoints:0,rank:"ROOKIE III",lastRivalShot:0,rivalHasBall:false,passUntil:0,passFromX:.5,passFromY:.76,passToX:.5,passToY:.5,passReceiverSlot:-1,passStartedAt:0,passDuration:460,shotAnim:null,controlledName:"Muhammad Arham",controlledRating:122,controlledRole:"ST",teammates:[],rivalTeammates:[],lastShot:null};
+  const match = {active:false,finished:false,ranked:false,teamChemistry:75,clock:0,lastTick:0,lastTackleAt:0,lastAutoTackleAt:0,lastRivalTackleAt:0,player:{x:.5,y:.76},rival:{x:.5,y:.24},ball:{x:.5,y:.76},move:"",moveX:0,moveY:0,sprint:false,hasBall:true,playerGoals:0,rivalGoals:0,rankPoints:0,rank:"ROOKIE III",lastRivalShot:0,rivalHasBall:false,passUntil:0,passFromX:.5,passFromY:.76,passToX:.5,passToY:.5,passReceiverSlot:-1,passStartedAt:0,passDuration:460,shotAnim:null,controlledName:"Muhammad Arham",controlledRating:122,controlledRole:"ST",teammates:[],rivalTeammates:[],lastShot:null};
+  const MATCH_STAT_KEYS=["playerPossessionSeconds","rivalPossessionSeconds","shots","shotsOnTarget","goals","passesAttempted","passesCompleted","tacklesAttempted","tacklesWon","opponentShots","opponentShotsOnTarget","keeperSaves"];
+  const matchStats=Object.fromEntries(MATCH_STAT_KEYS.map(key=>[key,0]));
+  const LOCAL_RANK_KEY="apexLocalDivisionRankV1";
+  const LOCAL_RANK_TIERS=[
+    {name:"BRONZE III",points:0},{name:"BRONZE II",points:100},{name:"BRONZE I",points:200},
+    {name:"SILVER III",points:350},{name:"SILVER II",points:500},{name:"SILVER I",points:650},
+    {name:"GOLD III",points:800},{name:"GOLD II",points:1000},{name:"GOLD I",points:1200},
+    {name:"ELITE III",points:1450},{name:"ELITE II",points:1700},{name:"ELITE I",points:1950},
+    {name:"CHAMPION",points:2250}
+  ];
+  const localRank=(()=>{
+    const fresh={rating:0,wins:0,draws:0,losses:0,streak:0};
+    try{
+      const saved=JSON.parse(localStorage.getItem(LOCAL_RANK_KEY)||"null");
+      if(!saved||typeof saved!=="object"||Array.isArray(saved))return fresh;
+      for(const key of Object.keys(fresh)){
+        const value=Number(saved[key]);
+        if(Number.isFinite(value))fresh[key]=Math.max(key==="rating"?0:-100000,Math.min(key==="rating"?2500:100000,Math.floor(value)));
+      }
+      return fresh;
+    }catch(_){return fresh;}
+  })();
+  let trainingActive=false;
+  function localDivision(rating=localRank.rating){
+    let current=LOCAL_RANK_TIERS[0];
+    LOCAL_RANK_TIERS.forEach(tier=>{if(rating>=tier.points)current=tier;});
+    return current;
+  }
+  function renderLocalRankPanel(){
+    const division=$("localRankDivision"),points=$("localRankPoints"),record=$("localRankRecord");
+    if(division)division.textContent=localDivision().name;
+    if(points)points.textContent=localRank.rating.toLocaleString()+" RATING POINTS";
+    if(record)record.textContent=localRank.wins+" W · "+localRank.draws+" D · "+localRank.losses+" L";
+  }
+  function rankedAIDifficulty(){
+    return localRank.rating>=1450?"Legend":localRank.rating>=650?"Pro":"Rookie";
+  }
+  function currentMatchDifficulty(){
+    return match.ranked?rankedAIDifficulty():difficulty;
+  }
+  function recordLocalRankResult(outcome){
+    const before=localRank.rating;
+    const change=outcome==="WIN"?35:outcome==="DRAW"?12:-18;
+    localRank.rating=Math.max(0,Math.min(2500,localRank.rating+change));
+    if(outcome==="WIN"){localRank.wins++;localRank.streak=Math.max(1,localRank.streak+1);}
+    else if(outcome==="DRAW"){localRank.draws++;localRank.streak=0;}
+    else{localRank.losses++;localRank.streak=Math.min(-1,localRank.streak-1);}
+    try{localStorage.setItem(LOCAL_RANK_KEY,JSON.stringify(localRank));}catch(_){}
+    renderLocalRankPanel();
+    return {change:localRank.rating-before,division:localDivision().name,rating:localRank.rating};
+  }
+  function resetMatchStats(){
+    MATCH_STAT_KEYS.forEach(key=>{matchStats[key]=0;});
+  }
+  function matchAnalysisMarkup(){
+    const totalPossession=matchStats.playerPossessionSeconds+matchStats.rivalPossessionSeconds;
+    const playerPossession=totalPossession?Math.round(matchStats.playerPossessionSeconds/totalPossession*100):0;
+    const rivalPossession=totalPossession?100-playerPossession:0;
+    const passAccuracy=matchStats.passesAttempted?Math.round(matchStats.passesCompleted/matchStats.passesAttempted*100):0;
+    const stats=[
+      ["POSSESSION",playerPossession+"% / "+rivalPossession+"%"],
+      ["SHOTS",matchStats.shots+" / "+matchStats.opponentShots],
+      ["ON TARGET",matchStats.shotsOnTarget+" / "+matchStats.opponentShotsOnTarget],
+      ["PASS ACCURACY",passAccuracy+"% ("+matchStats.passesCompleted+"/"+matchStats.passesAttempted+")"],
+      ["TACKLES WON",matchStats.tacklesWon+"/"+matchStats.tacklesAttempted],
+      ["GOALKEEPER SAVES",matchStats.keeperSaves]
+    ];
+    return '<section class="match-analysis" aria-label="Match analysis"><h3>MATCH ANALYSIS</h3><div class="match-analysis-grid">'+stats.map(([label,value])=>'<div class="match-analysis-stat"><span>'+label+'</span><strong>'+value+'</strong></div>').join("")+'</div><p class="match-analysis-note">Locally tracked match events. Online results and statistics are not yet independently verified by the game server.</p></section>';
+  }
   function getApex3DState(){
     return {
       mode,selectedPlayer:match.active?match.controlledName:selectedPlayer,selectedGoalkeeper,
@@ -621,6 +690,14 @@ const goalkeepers = [
     const level=rating>=126?2:1;
     return assigned.filter(style=>PLAYSTYLE_ICON_PATHS[style]).slice(0,count).map(style=>({name:style,level}));
   }
+  function playerHasPlayStyle(playerName,styleName,isKeeper=false,ratingOverride=90,roleOverride=""){
+    const roster=isKeeper?goalkeepers:players;
+    const player=roster.find(item=>item.name===playerName)||{name:playerName,rating:ratingOverride,role:roleOverride};
+    return getPlayerPlayStyles(player,isKeeper).some(style=>style.name===styleName);
+  }
+  function controlledPlayerHasPlayStyle(styleName){
+    return playerHasPlayStyle(match.controlledName,styleName,false,match.controlledRating,match.controlledRole);
+  }
   function escapePlayStyleLabel(value){
     return String(value).replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
   }
@@ -759,6 +836,33 @@ const goalkeepers = [
   function matchTeamOverall(){
     return calculateTeamOvr().total;
   }
+  function roleFamily(role){
+    const value=String(role||"").toUpperCase();
+    if(["ST","CF","LW","RW","LF","RF"].includes(value))return "attack";
+    if(["CAM","CM","CDM","LM","RM"].includes(value))return "midfield";
+    if(["CB","LB","RB","LWB","RWB"].includes(value))return "defence";
+    if(["GK","GOALKEEPER"].includes(value))return "keeper";
+    return "other";
+  }
+  function roleFitScore(actual,expected){
+    const a=String(actual||"").toUpperCase(),e=String(expected||"").toUpperCase();
+    if(a===e)return 100;
+    if(roleFamily(a)===roleFamily(e))return 78;
+    if((roleFamily(a)==="midfield"&&roleFamily(e)==="attack")||(roleFamily(a)==="attack"&&roleFamily(e)==="midfield"))return 62;
+    return 42;
+  }
+  function calculateLineupChemistry(){
+    const captain=players.find(player=>player.name===selectedPlayer);
+    const family=roleFamily(captain?.role);
+    const captainFit=family==="attack"?100:family==="midfield"?78:family==="defence"?48:65;
+    const teammateFits=matchSquadNames.map((name,index)=>{
+      const player=matchPlayerInfo(name,index);
+      return roleFitScore(player.role,MATCH_TEAM_FORMATION[index]?.role||"CM");
+    });
+    const keeper=goalkeepers.find(player=>player.name===selectedGoalkeeper);
+    const keeperFit=roleFamily(keeper?.role)==="keeper"?100:70;
+    return Math.round((captainFit+teammateFits.reduce((sum,value)=>sum+value,0)+keeperFit)/(teammateFits.length+2));
+  }
   function renderMatchSquadPicker(){
     const grid=$("matchSquadSlots");if(!grid)return;
     grid.replaceChildren();
@@ -881,6 +985,10 @@ const goalkeepers = [
     if(overall)overall.textContent=calculation.total+" OVR";
     const breakdown=$("teamLayoutOvrBreakdown");
     if(breakdown)breakdown.textContent="Base "+calculation.totalBase+"/"+calculation.playerCount+" → "+calculation.basePart+"  +  Rank "+calculation.totalRank+"/"+calculation.playerCount+" → "+calculation.rankPart+"  +  Badges "+calculation.badges;
+    const chemistry=$("teamLayoutChemistry");
+    if(chemistry)chemistry.textContent=calculateLineupChemistry()+"%";
+    const formationSelect=$("teamLayoutFormation");
+    if(formationSelect)formationSelect.onchange=()=>{if(FORMATION_PRESETS[formationSelect.value]){teamFormation=formationSelect.value;applyTeamFormation();renderTeamLayout();}};
   }
   function openTeamLayout(){
     window.ApexMatch3D?.pause?.();
@@ -891,6 +999,18 @@ const goalkeepers = [
     $("teamLayoutScreen").classList.add("hidden");$("homeScreen").classList.remove("hidden");
     setArenaView("home");window.scrollTo({top:0,behavior:"auto"});
   }
+  function openTrainingGround(){
+    window.ApexMatch3D?.pause?.();
+    $("homeScreen").classList.add("hidden");$("gameScreen").classList.add("hidden");
+    $("youtubeScreen").classList.add("hidden");$("teamLayoutScreen").classList.add("hidden");
+    $("trainingGroundScreen").classList.remove("hidden");
+    window.scrollTo({top:0,behavior:"smooth"});
+  }
+  function closeTrainingGround(){
+    $("trainingGroundScreen").classList.add("hidden");$("homeScreen").classList.remove("hidden");
+    renderLocalRankPanel();setArenaView("home");window.scrollTo({top:0,behavior:"auto"});
+  }
+  $("trainingGroundBackBtn")?.addEventListener("click",closeTrainingGround);
   $("teamLayoutCaptain")?.addEventListener("change",()=>{selectedPlayer=$("teamLayoutCaptain").value;renderTeamLayout();});
   $("teamLayoutKeeper")?.addEventListener("change",()=>{selectedGoalkeeper=$("teamLayoutKeeper").value;renderTeamLayout();});
   $("saveTeamLayoutBtn")?.addEventListener("click",()=>{
@@ -910,6 +1030,7 @@ const goalkeepers = [
   applyTeamFormation();
   function buildMatchTeams(){
     const captain=players.find(p=>p.name===selectedPlayer);
+    match.teamChemistry=calculateLineupChemistry();
     match.controlledName=selectedPlayer;match.controlledRating=matchOvr(captain);match.controlledRole=captain?.role||"ST";
     match.teammates=matchSquadNames.map((name,i)=>{
       const info=matchPlayerInfo(name,i),point=MATCH_TEAM_FORMATION[i];
@@ -963,7 +1084,8 @@ const goalkeepers = [
             tx+=(tx<nearestOpponent.actor.x?-.065:.065);
           }
         }
-        moveMatchActor(teammate,Math.max(.08,Math.min(.92,tx)),Math.max(.105,Math.min(.84,ty)),8.4+Math.min(1.7,(teammate.ovr||90)/100),dt);
+        const chemistryFactor=.94+Math.max(0,Math.min(100,match.teamChemistry))/1667;
+        moveMatchActor(teammate,Math.max(.08,Math.min(.92,tx)),Math.max(.105,Math.min(.84,ty)),(8.4+Math.min(1.7,(teammate.ovr||90)/100))*chemistryFactor,dt);
       });
     }else if(match.rivalHasBall){
       const coverTarget=match.rivalTeammates.reduce((best,opponent)=>{
@@ -984,7 +1106,8 @@ const goalkeepers = [
           tx=mark?teammate.homeX+(mark.x-teammate.homeX)*.38:teammate.homeX;
           ty=teammate.homeY+danger*.075;
         }
-        moveMatchActor(teammate,Math.max(.08,Math.min(.92,tx)),Math.max(.08,Math.min(.94,ty)),9.0+Math.min(1.5,(teammate.ovr||90)/120),dt);
+        const chemistryFactor=.94+Math.max(0,Math.min(100,match.teamChemistry))/1667;
+        moveMatchActor(teammate,Math.max(.08,Math.min(.92,tx)),Math.max(.08,Math.min(.94,ty)),(9.0+Math.min(1.5,(teammate.ovr||90)/120))*chemistryFactor,dt);
       });
 
       const tackler=pressIndex>=0?teammates[pressIndex]:null;
