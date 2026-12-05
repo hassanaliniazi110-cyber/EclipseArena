@@ -629,7 +629,7 @@ const MAX_DISPLAY_NAME_LENGTH = 24;
 function normalizeDisplayName(value) {
   return cleanText(value || "Eclipse Player", 96)
     .normalize("NFKC")
-    .replace(/\\s+/gu, " ")
+    .replace(/\s+/gu, " ")
     .trim()
     .slice(0, MAX_DISPLAY_NAME_LENGTH) || "Eclipse Player";
 }
