@@ -179,7 +179,76 @@ const goalkeepers = [
     {x:.22,y:.29,role:"RW"},{x:.39,y:.39,role:"ST"},
     {x:.61,y:.39,role:"CAM"},{x:.78,y:.29,role:"LW"}
   ];
-  const match = {active:false,finished:false,clock:0,lastTick:0,lastTackleAt:0,lastAutoTackleAt:0,lastRivalTackleAt:0,player:{x:.5,y:.76},rival:{x:.5,y:.24},ball:{x:.5,y:.76},move:"",moveX:0,moveY:0,sprint:false,hasBall:true,playerGoals:0,rivalGoals:0,rankPoints:0,rank:"ROOKIE III",lastRivalShot:0,rivalHasBall:false,passUntil:0,passFromX:.5,passFromY:.76,passToX:.5,passToY:.5,passReceiverSlot:-1,passStartedAt:0,passDuration:460,shotAnim:null,controlledName:"Muhammad Arham",controlledRating:122,controlledRole:"ST",teammates:[],rivalTeammates:[],lastShot:null};
+  const match = {active:false,finished:false,ranked:false,teamChemistry:75,clock:0,lastTick:0,lastTackleAt:0,lastAutoTackleAt:0,lastRivalTackleAt:0,player:{x:.5,y:.76},rival:{x:.5,y:.24},ball:{x:.5,y:.76},move:"",moveX:0,moveY:0,sprint:false,hasBall:true,playerGoals:0,rivalGoals:0,rankPoints:0,rank:"ROOKIE III",lastRivalShot:0,rivalHasBall:false,passUntil:0,passFromX:.5,passFromY:.76,passToX:.5,passToY:.5,passReceiverSlot:-1,passStartedAt:0,passDuration:460,shotAnim:null,controlledName:"Muhammad Arham",controlledRating:122,controlledRole:"ST",teammates:[],rivalTeammates:[],lastShot:null};
+  const MATCH_STAT_KEYS=["playerPossessionSeconds","rivalPossessionSeconds","shots","shotsOnTarget","goals","passesAttempted","passesCompleted","tacklesAttempted","tacklesWon","opponentShots","opponentShotsOnTarget","keeperSaves"];
+  const matchStats=Object.fromEntries(MATCH_STAT_KEYS.map(key=>[key,0]));
+  const LOCAL_RANK_KEY="apexLocalDivisionRankV1";
+  const LOCAL_RANK_TIERS=[
+    {name:"BRONZE III",points:0},{name:"BRONZE II",points:100},{name:"BRONZE I",points:200},
+    {name:"SILVER III",points:350},{name:"SILVER II",points:500},{name:"SILVER I",points:650},
+    {name:"GOLD III",points:800},{name:"GOLD II",points:1000},{name:"GOLD I",points:1200},
+    {name:"ELITE III",points:1450},{name:"ELITE II",points:1700},{name:"ELITE I",points:1950},
+    {name:"CHAMPION",points:2250}
+  ];
+  const localRank=(()=>{
+    const fresh={rating:0,wins:0,draws:0,losses:0,streak:0};
+    try{
+      const saved=JSON.parse(localStorage.getItem(LOCAL_RANK_KEY)||"null");
+      if(!saved||typeof saved!=="object"||Array.isArray(saved))return fresh;
+      for(const key of Object.keys(fresh)){
+        const value=Number(saved[key]);
+        if(Number.isFinite(value))fresh[key]=Math.max(key==="rating"?0:-100000,Math.min(key==="rating"?2500:100000,Math.floor(value)));
+      }
+      return fresh;
+    }catch(_){return fresh;}
+  })();
+  let trainingActive=false;
+  function localDivision(rating=localRank.rating){
+    let current=LOCAL_RANK_TIERS[0];
+    LOCAL_RANK_TIERS.forEach(tier=>{if(rating>=tier.points)current=tier;});
+    return current;
+  }
+  function renderLocalRankPanel(){
+    const division=$("localRankDivision"),points=$("localRankPoints"),record=$("localRankRecord");
+    if(division)division.textContent=localDivision().name;
+    if(points)points.textContent=localRank.rating.toLocaleString()+" RATING POINTS";
+    if(record)record.textContent=localRank.wins+" W · "+localRank.draws+" D · "+localRank.losses+" L";
+  }
+  function rankedAIDifficulty(){
+    return localRank.rating>=1450?"Legend":localRank.rating>=650?"Pro":"Rookie";
+  }
+  function currentMatchDifficulty(){
+    return match.ranked?rankedAIDifficulty():difficulty;
+  }
+  function recordLocalRankResult(outcome){
+    const before=localRank.rating;
+    const change=outcome==="WIN"?35:outcome==="DRAW"?12:-18;
+    localRank.rating=Math.max(0,Math.min(2500,localRank.rating+change));
+    if(outcome==="WIN"){localRank.wins++;localRank.streak=Math.max(1,localRank.streak+1);}
+    else if(outcome==="DRAW"){localRank.draws++;localRank.streak=0;}
+    else{localRank.losses++;localRank.streak=Math.min(-1,localRank.streak-1);}
+    try{localStorage.setItem(LOCAL_RANK_KEY,JSON.stringify(localRank));}catch(_){}
+    renderLocalRankPanel();
+    return {change:localRank.rating-before,division:localDivision().name,rating:localRank.rating};
+  }
+  function resetMatchStats(){
+    MATCH_STAT_KEYS.forEach(key=>{matchStats[key]=0;});
+  }
+  function matchAnalysisMarkup(){
+    const totalPossession=matchStats.playerPossessionSeconds+matchStats.rivalPossessionSeconds;
+    const playerPossession=totalPossession?Math.round(matchStats.playerPossessionSeconds/totalPossession*100):0;
+    const rivalPossession=totalPossession?100-playerPossession:0;
+    const passAccuracy=matchStats.passesAttempted?Math.round(matchStats.passesCompleted/matchStats.passesAttempted*100):0;
+    const stats=[
+      ["POSSESSION",playerPossession+"% / "+rivalPossession+"%"],
+      ["SHOTS",matchStats.shots+" / "+matchStats.opponentShots],
+      ["ON TARGET",matchStats.shotsOnTarget+" / "+matchStats.opponentShotsOnTarget],
+      ["PASS ACCURACY",passAccuracy+"% ("+matchStats.passesCompleted+"/"+matchStats.passesAttempted+")"],
+      ["TACKLES WON",matchStats.tacklesWon+"/"+matchStats.tacklesAttempted],
+      ["GOALKEEPER SAVES",matchStats.keeperSaves]
+    ];
+    return '<section class="match-analysis" aria-label="Match analysis"><h3>MATCH ANALYSIS</h3><div class="match-analysis-grid">'+stats.map(([label,value])=>'<div class="match-analysis-stat"><span>'+label+'</span><strong>'+value+'</strong></div>').join("")+'</div><p class="match-analysis-note">Locally tracked match events. Online results and statistics are not yet independently verified by the game server.</p></section>';
+  }
   function getApex3DState(){
     return {
       mode,selectedPlayer:match.active?match.controlledName:selectedPlayer,selectedGoalkeeper,
@@ -621,6 +690,14 @@ const goalkeepers = [
     const level=rating>=126?2:1;
     return assigned.filter(style=>PLAYSTYLE_ICON_PATHS[style]).slice(0,count).map(style=>({name:style,level}));
   }
+  function playerHasPlayStyle(playerName,styleName,isKeeper=false,ratingOverride=90,roleOverride=""){
+    const roster=isKeeper?goalkeepers:players;
+    const player=roster.find(item=>item.name===playerName)||{name:playerName,rating:ratingOverride,role:roleOverride};
+    return getPlayerPlayStyles(player,isKeeper).some(style=>style.name===styleName);
+  }
+  function controlledPlayerHasPlayStyle(styleName){
+    return playerHasPlayStyle(match.controlledName,styleName,false,match.controlledRating,match.controlledRole);
+  }
   function escapePlayStyleLabel(value){
     return String(value).replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
   }
@@ -759,6 +836,33 @@ const goalkeepers = [
   function matchTeamOverall(){
     return calculateTeamOvr().total;
   }
+  function roleFamily(role){
+    const value=String(role||"").toUpperCase();
+    if(["ST","CF","LW","RW","LF","RF"].includes(value))return "attack";
+    if(["CAM","CM","CDM","LM","RM"].includes(value))return "midfield";
+    if(["CB","LB","RB","LWB","RWB"].includes(value))return "defence";
+    if(["GK","GOALKEEPER"].includes(value))return "keeper";
+    return "other";
+  }
+  function roleFitScore(actual,expected){
+    const a=String(actual||"").toUpperCase(),e=String(expected||"").toUpperCase();
+    if(a===e)return 100;
+    if(roleFamily(a)===roleFamily(e))return 78;
+    if((roleFamily(a)==="midfield"&&roleFamily(e)==="attack")||(roleFamily(a)==="attack"&&roleFamily(e)==="midfield"))return 62;
+    return 42;
+  }
+  function calculateLineupChemistry(){
+    const captain=players.find(player=>player.name===selectedPlayer);
+    const family=roleFamily(captain?.role);
+    const captainFit=family==="attack"?100:family==="midfield"?78:family==="defence"?48:65;
+    const teammateFits=matchSquadNames.map((name,index)=>{
+      const player=matchPlayerInfo(name,index);
+      return roleFitScore(player.role,MATCH_TEAM_FORMATION[index]?.role||"CM");
+    });
+    const keeper=goalkeepers.find(player=>player.name===selectedGoalkeeper);
+    const keeperFit=roleFamily(keeper?.role)==="keeper"?100:70;
+    return Math.round((captainFit+teammateFits.reduce((sum,value)=>sum+value,0)+keeperFit)/(teammateFits.length+2));
+  }
   function renderMatchSquadPicker(){
     const grid=$("matchSquadSlots");if(!grid)return;
     grid.replaceChildren();
@@ -881,6 +985,10 @@ const goalkeepers = [
     if(overall)overall.textContent=calculation.total+" OVR";
     const breakdown=$("teamLayoutOvrBreakdown");
     if(breakdown)breakdown.textContent="Base "+calculation.totalBase+"/"+calculation.playerCount+" → "+calculation.basePart+"  +  Rank "+calculation.totalRank+"/"+calculation.playerCount+" → "+calculation.rankPart+"  +  Badges "+calculation.badges;
+    const chemistry=$("teamLayoutChemistry");
+    if(chemistry)chemistry.textContent=calculateLineupChemistry()+"%";
+    const formationSelect=$("teamLayoutFormation");
+    if(formationSelect)formationSelect.onchange=()=>{if(FORMATION_PRESETS[formationSelect.value]){teamFormation=formationSelect.value;applyTeamFormation();renderTeamLayout();}};
   }
   function openTeamLayout(){
     window.ApexMatch3D?.pause?.();
@@ -891,6 +999,18 @@ const goalkeepers = [
     $("teamLayoutScreen").classList.add("hidden");$("homeScreen").classList.remove("hidden");
     setArenaView("home");window.scrollTo({top:0,behavior:"auto"});
   }
+  function openTrainingGround(){
+    window.ApexMatch3D?.pause?.();
+    $("homeScreen").classList.add("hidden");$("gameScreen").classList.add("hidden");
+    $("youtubeScreen").classList.add("hidden");$("teamLayoutScreen").classList.add("hidden");
+    $("trainingGroundScreen").classList.remove("hidden");
+    window.scrollTo({top:0,behavior:"smooth"});
+  }
+  function closeTrainingGround(){
+    $("trainingGroundScreen").classList.add("hidden");$("homeScreen").classList.remove("hidden");
+    renderLocalRankPanel();setArenaView("home");window.scrollTo({top:0,behavior:"auto"});
+  }
+  $("trainingGroundBackBtn")?.addEventListener("click",closeTrainingGround);
   $("teamLayoutCaptain")?.addEventListener("change",()=>{selectedPlayer=$("teamLayoutCaptain").value;renderTeamLayout();});
   $("teamLayoutKeeper")?.addEventListener("change",()=>{selectedGoalkeeper=$("teamLayoutKeeper").value;renderTeamLayout();});
   $("saveTeamLayoutBtn")?.addEventListener("click",()=>{
@@ -910,6 +1030,7 @@ const goalkeepers = [
   applyTeamFormation();
   function buildMatchTeams(){
     const captain=players.find(p=>p.name===selectedPlayer);
+    match.teamChemistry=calculateLineupChemistry();
     match.controlledName=selectedPlayer;match.controlledRating=matchOvr(captain);match.controlledRole=captain?.role||"ST";
     match.teammates=matchSquadNames.map((name,i)=>{
       const info=matchPlayerInfo(name,i),point=MATCH_TEAM_FORMATION[i];
@@ -963,7 +1084,8 @@ const goalkeepers = [
             tx+=(tx<nearestOpponent.actor.x?-.065:.065);
           }
         }
-        moveMatchActor(teammate,Math.max(.08,Math.min(.92,tx)),Math.max(.105,Math.min(.84,ty)),8.4+Math.min(1.7,(teammate.ovr||90)/100),dt);
+        const chemistryFactor=.94+Math.max(0,Math.min(100,match.teamChemistry))/1667;
+        moveMatchActor(teammate,Math.max(.08,Math.min(.92,tx)),Math.max(.105,Math.min(.84,ty)),(8.4+Math.min(1.7,(teammate.ovr||90)/100))*chemistryFactor,dt);
       });
     }else if(match.rivalHasBall){
       const coverTarget=match.rivalTeammates.reduce((best,opponent)=>{
@@ -984,16 +1106,21 @@ const goalkeepers = [
           tx=mark?teammate.homeX+(mark.x-teammate.homeX)*.38:teammate.homeX;
           ty=teammate.homeY+danger*.075;
         }
-        moveMatchActor(teammate,Math.max(.08,Math.min(.92,tx)),Math.max(.08,Math.min(.94,ty)),9.0+Math.min(1.5,(teammate.ovr||90)/120),dt);
+        const chemistryFactor=.94+Math.max(0,Math.min(100,match.teamChemistry))/1667;
+        moveMatchActor(teammate,Math.max(.08,Math.min(.92,tx)),Math.max(.08,Math.min(.94,ty)),(9.0+Math.min(1.5,(teammate.ovr||90)/120))*chemistryFactor,dt);
       });
 
       const tackler=pressIndex>=0?teammates[pressIndex]:null;
       if(tackler&&now-(match.lastAutoTackleAt||0)>850&&matchDistance(tackler,match.rival)<2.6){
         match.lastAutoTackleAt=now;
         const rating=Number(tackler.ovr)||90;
-        const difficultyAdjustment=difficulty==="Legend"?-.13:difficulty==="Rookie"?.13:0;
-        const tackleChance=Math.max(.48,Math.min(.86,.66+(rating-90)*.0025+difficultyAdjustment));
+        const aiDifficulty=currentMatchDifficulty();
+        const difficultyAdjustment=aiDifficulty==="Legend"?-.13:aiDifficulty==="Rookie"?.13:0;
+        const chemistryBonus=Math.max(0,Math.min(100,match.teamChemistry))*.0004;
+        const tackleChance=Math.max(.48,Math.min(.9,.66+(rating-90)*.0025+difficultyAdjustment+chemistryBonus));
+        matchStats.tacklesAttempted++;
         if(Math.random()<tackleChance){
+          matchStats.tacklesWon++;
           switchControlToTeammate(pressIndex);
           match.rankPoints+=20;updateRank();
           $("feedback").textContent="AUTO TACKLE! "+match.controlledName.toUpperCase()+" WINS THE BALL · +20 RANK POINTS";
@@ -1532,6 +1659,7 @@ const goalkeepers = [
       }
       playerId=data.playerId;
       if($("myPlayerId"))$("myPlayerId").textContent=data.playerId;
+      if(data.name)applyServerDisplayName(data.name);
       return data;
     })();
     try{return await authRefreshPromise;}finally{authRefreshPromise=null;}
@@ -1576,6 +1704,7 @@ const goalkeepers = [
   }
   const saveCareerBeforeLeaderboardSync=saveCareer;saveCareer=function(){saveCareerBeforeLeaderboardSync();if(onlineCfg.base&&onlineCfg.token)api("/api/profile",{method:"PUT",body:JSON.stringify({profile:onlineProfile()})}).catch(()=>{});};
   async function claimGameReward(finalScore,eventCompleted=activeRewardEventCompleted){
+    if(trainingActive)return null;
     if(rewardClaimedThisGame)return null;
     if(!onlineCfg.base||!onlineCfg.token){toast("Connect online to collect your match gems.");return null;}
     rewardClaimedThisGame=true;
@@ -1586,15 +1715,16 @@ const goalkeepers = [
       const data=await api("/api/games/complete",{method:"POST",body:JSON.stringify({sessionId,score:safeScore,eventCompleted:Boolean(eventCompleted)})});
       activeRewardSessionId=null;activeRewardSessionPromise=null;
       updateTopGemBalance(data.gems,data.unlimitedGems);
+      const dailyBaseText=Number.isFinite(Number(data.baseDailyEarned))&&Number.isFinite(Number(data.dailyLimit))?" · BASE DAILY "+Number(data.baseDailyEarned).toLocaleString()+"/"+Number(data.dailyLimit).toLocaleString():"";
       const storeBalance=$("apexGemCount");if(storeBalance)storeBalance.textContent=data.unlimitedGems?"∞ GEMS · ADMIN WALLET":"◇ "+Number(data.gems).toLocaleString()+" GEMS";
       if(data.eventXp){career.xp+=data.eventXp;career.unlockXP=(career.unlockXP||0)+data.eventXp;saveCareer();api("/api/profile",{method:"PUT",body:JSON.stringify({profile:onlineProfile()})}).catch(()=>{});}
       if(data.eventCard){
         syncOwnedCardsToRoster(data.ownedCards,[data.eventCard],data.cardLevels);
         renderCareerHub();
-        toast((data.eventId==="apex-ascension"?"APEX ASCENSION SIGNED · ":"GAME CHANGERS SIGNED · ")+data.eventCard.name+" · "+data.eventCard.ovr+" OVR");
+        toast((data.eventId==="apex-ascension"?"APEX ASCENSION SIGNED · ":"GAME CHANGERS SIGNED · ")+data.eventCard.name+" · "+data.eventCard.ovr+" OVR"+dailyBaseText);
       }else{
         renderCareerHub();
-        toast("+"+data.reward+" GEMS EARNED · "+data.gems+" TOTAL");
+        toast("+"+data.reward+" GEMS EARNED"+dailyBaseText+" · "+data.gems+" TOTAL");
       }
       return data;
     }catch(error){
@@ -1618,19 +1748,26 @@ const goalkeepers = [
   const PROFILE_STORAGE_KEY="eclipseProfileV1";
   function readSavedProfile(){try{const p=JSON.parse(localStorage.getItem(PROFILE_STORAGE_KEY)||"null");if(p&&typeof p==="object")return p;}catch(_){}try{return {name:localStorage.getItem("eclipseDisplayName")||"",photo:localStorage.getItem("eclipseProfilePhoto")||""};}catch(_){return {name:"",photo:""};}}
   function writeSavedProfile(p){try{localStorage.setItem(PROFILE_STORAGE_KEY,JSON.stringify(p));if(p.name)localStorage.setItem("eclipseDisplayName",p.name);if(p.photo)localStorage.setItem("eclipseProfilePhoto",p.photo);else localStorage.removeItem("eclipseProfilePhoto");return true;}catch(_){return false;}}
-  const savedProfile=readSavedProfile();if(nicknameInput&&savedProfile.name)nicknameInput.value=String(savedProfile.name).slice(0,24);
+  const savedProfile=readSavedProfile();
+  let committedDisplayName=String(savedProfile.name||"Eclipse Player").normalize("NFKC").replace(/\s+/gu," ").trim().slice(0,24)||"Eclipse Player";
+  if(nicknameInput)nicknameInput.value=committedDisplayName;
   const photoPreview=$("profilePhotoPreview"),photoFallback=$("profilePhotoFallback"),photoInput=$("profilePhotoInput"),photoZoom=$("profilePhotoZoom");let pendingPhoto=null;
   function displayPhoto(src){if(!photoPreview)return;if(src){photoPreview.src=src;photoPreview.classList.remove("hidden");if(photoFallback)photoFallback.classList.add("hidden");}else{photoPreview.removeAttribute("src");photoPreview.classList.add("hidden");if(photoFallback)photoFallback.classList.remove("hidden");}}
   displayPhoto(savedProfile.photo||"");
-  function currentDisplayName(){return String((nicknameInput&&nicknameInput.value.trim())||readSavedProfile().name||"Eclipse Player").slice(0,24)||"Eclipse Player";}
-  function saveNameLocally(){if(!nicknameInput||!nicknameInput.value.trim())return;const p=readSavedProfile();p.name=nicknameInput.value.trim().slice(0,24);writeSavedProfile(p);}
-  if(nicknameInput){nicknameInput.addEventListener("input",saveNameLocally);nicknameInput.addEventListener("change",saveNameLocally);nicknameInput.addEventListener("blur",saveNameLocally);}
+  function applyServerDisplayName(value){
+    const accepted=String(value||"").normalize("NFKC").replace(/\s+/gu," ").trim().slice(0,24)||"Eclipse Player";
+    committedDisplayName=accepted;
+    if(nicknameInput)nicknameInput.value=accepted;
+    const profile=readSavedProfile();profile.name=accepted;writeSavedProfile(profile);
+    return accepted;
+  }
+  function currentDisplayName(){return committedDisplayName;}
   if($("chooseProfilePhotoBtn")&&photoInput)$("chooseProfilePhotoBtn").addEventListener("click",()=>photoInput.click());
   if(photoInput)photoInput.addEventListener("change",()=>{const file=photoInput.files&&photoInput.files[0];if(!file)return;if(!file.type.startsWith("image/")){setServerStatus("Choose an image from Photos.");return;}const reader=new FileReader();reader.onload=()=>{const img=new Image();img.onload=()=>{pendingPhoto=img;displayPhoto(reader.result);if(photoPreview)photoPreview.style.transform="scale("+Number(photoZoom.value||1)+")";setServerStatus("Photo loaded. Adjust crop and press SAVE PHOTO.");};img.onerror=()=>setServerStatus("Could not open that image.");img.src=String(reader.result||"");};reader.readAsDataURL(file);});
   if(photoZoom)photoZoom.addEventListener("input",()=>{if(photoPreview&&!photoPreview.classList.contains("hidden"))photoPreview.style.transform="scale("+Number(photoZoom.value||1)+")";});
   if($("saveProfilePhotoBtn"))$("saveProfilePhotoBtn").addEventListener("click",()=>{if(!pendingPhoto){setServerStatus("Choose a photo first.");return;}try{const img=pendingPhoto,w=img.naturalWidth||img.width,h=img.naturalHeight||img.height,side=Math.min(w,h),zoom=Math.max(.35,Math.min(2.5,Number(photoZoom.value||1))),canvas=document.createElement("canvas");canvas.width=256;canvas.height=256;const ctx=canvas.getContext("2d");if(!ctx)throw new Error("Photo editor unavailable");ctx.fillStyle="#101923";ctx.fillRect(0,0,256,256);if(zoom<1){const fit=Math.min(256/w,256/h)*zoom,dw=w*fit,dh=h*fit;ctx.drawImage(img,(256-dw)/2,(256-dh)/2,dw,dh);}else{const crop=side/zoom;ctx.drawImage(img,(w-crop)/2,(h-crop)/2,crop,crop,0,0,256,256);}const p=readSavedProfile();p.photo=canvas.toDataURL("image/jpeg",.78);p.name=currentDisplayName();if(!writeSavedProfile(p))throw new Error("Storage full or blocked");displayPhoto(p.photo);photoPreview.style.transform="";pendingPhoto=null;photoInput.value="";setServerStatus("Profile photo saved on this device.");}catch(e){setServerStatus("Could not save photo: "+e.message);}});
   if($("removeProfilePhotoBtn"))$("removeProfilePhotoBtn").addEventListener("click",()=>{const p=readSavedProfile();p.photo="";if(!writeSavedProfile(p)){setServerStatus("Could not update browser storage.");return;}pendingPhoto=null;if(photoInput)photoInput.value="";displayPhoto("");setServerStatus("Profile photo removed.");});
-  function onlineProfile(){return {name:currentDisplayName(),xp:career.xp,goals:career.goals,saves:career.saves,wins:career.tournamentWins,best:career.bestScore,player:selectedPlayer,goalkeeper:selectedGoalkeeper,ovr:Math.min(99,92+Math.floor(career.xp/500))};}
+  function onlineProfile(nameOverride=currentDisplayName()){return {name:nameOverride,xp:career.xp,goals:career.goals,saves:career.saves,wins:career.tournamentWins,best:career.bestScore,player:selectedPlayer,goalkeeper:selectedGoalkeeper,ovr:Math.min(99,92+Math.floor(career.xp/500))};}
   function updateTopGemBalance(value,unlimited=false){const badge=$("topGemBalance");if(!badge)return;if(unlimited){badge.textContent="∞ GEMS";badge.setAttribute("aria-label","Admin wallet: unlimited gems");return;}if(Number.isFinite(Number(value)))badge.textContent="◇ "+Number(value).toLocaleString()+" GEMS";}
   async function refreshTopGemBalance(){if(!onlineCfg.base||!onlineCfg.token){updateTopGemBalance("--");return;}try{const data=await api("/api/store");updateTopGemBalance(data.gems,data.unlimitedGems);}catch(_){const badge=$("topGemBalance");if(badge)badge.textContent="◇ GEMS";}}
   function updateCareerVoucherBalance(value){const badge=$("careerDraftVoucherBalance");if(badge)badge.textContent="◇ DRAFT VOUCHERS: "+(Number.isFinite(Number(value))?Number(value):0);}
@@ -1838,11 +1975,27 @@ const goalkeepers = [
     await refreshApexLeaderboard();
   }
   async function refreshServerFriends(){const d=await api("/api/friends",{cache:"no-store"});const liveFriends=Array.isArray(d.friends)?d.friends:[];for(const p of liveFriends){const f=savedFriends.find(x=>x.id===p.id);if(f)Object.assign(f,p,{online:Boolean(p.online)});else savedFriends.push({...p,online:Boolean(p.online)});}for(const f of savedFriends){if(!liveFriends.some(p=>p.id===f.id))f.online=false;}try{localStorage.setItem("eclipseFriends",JSON.stringify(savedFriends));}catch(_){}renderFriends();}
-  async function connectOnlineOnce(){if(!onlineCfg.base){setServerStatus("Offline mode · online server has not been deployed/configured yet.");return;}if(!/^https:\/\//i.test(onlineCfg.base)){setServerStatus("Blocked: backend configuration must use HTTPS.");return;}if(!onlineCfg.deviceKey){setServerStatus("Secure recovery-key generation is unavailable. Use a modern browser over HTTPS.");return;}setServerStatus("Connecting…");onlineAccountApproved=false;try{const d=await api("/api/register",{method:"POST",body:JSON.stringify({profile:onlineProfile(),deviceKey:onlineCfg.deviceKey})});if(d.deviceKey){onlineCfg.deviceKey=d.deviceKey;try{localStorage.setItem("apexDeviceKey",d.deviceKey);}catch(_){}}if(d.token){onlineCfg.token=d.token;try{localStorage.setItem("eclipseDeviceToken",d.token);}catch(_){}}try{localStorage.setItem("eclipsePlayerId",d.playerId);}catch(_){}playerId=d.playerId;if($("myPlayerId"))$("myPlayerId").textContent=d.playerId;onlineAccountApproved=true;await api("/api/profile",{method:"PUT",body:JSON.stringify({profile:onlineProfile()})});try{const ownedStore=await api("/api/store");syncOwnedCardsToRoster(ownedStore.ownedCards,ownedStore.cardCatalog,ownedStore.cardLevels);}catch(_){}refreshTopGemBalance();refreshCareerVoucherBalance();const sc=document.createElement("script");sc.src=onlineCfg.base+"/socket.io/socket.io.js";sc.onload=()=>{if(!window.io){setServerStatus("Server connected, but live socket client did not load.");return;}if(onlineCfg.socket)onlineCfg.socket.disconnect();onlineCfg.socket=window.io(onlineCfg.base,{auth:{playerId:d.playerId,token:onlineCfg.token},transports:["websocket","polling"]});onlineCfg.socket.on("connect",()=>{setServerStatus("🟢 ONLINE · "+d.playerId);refreshServerFriends().catch(()=>{});refreshApexLeaderboard().catch(()=>{});});onlineCfg.socket.on("connect_error",e=>{setServerStatus("Socket connection error: "+e.message);});onlineCfg.socket.on("friend:status",e=>{const friend=savedFriends.find(f=>f.id===e.playerId);if(friend){friend.online=Boolean(e.online);try{localStorage.setItem("eclipseFriends",JSON.stringify(savedFriends));}catch(_){}renderFriends();}setFriendStatus(e.playerId+" is "+(e.online?"online":"offline"));});onlineCfg.socket.on("friend:invite",invite=>{if(confirm(invite.fromName+" invited you to a friend match. Accept?")){onlineCfg.roomId=invite.roomId;onlineCfg.socket.emit("match:accept",{roomId:invite.roomId});}else onlineCfg.socket.emit("match:decline",{roomId:invite.roomId});});onlineCfg.socket.on("match:ready",e=>{onlineCfg.roomId=e.roomId;onlineCfg.onlineMatch=true;onlineCfg.matchStartAt=Number(e.startAt)||Date.now();setFriendStatus("🟢 Online match connected! Shared 90-second match started.");startMode("headtohead","standard",true);const kickoffPlayers=Array.isArray(e.players)?e.players:[];const kickoff=kickoffPlayers.length?kickoffPlayers[0]===playerId:true;match.hasBall=kickoff;match.rivalHasBall=!kickoff;match.ball=kickoff?{x:match.player.x,y:match.player.y}:{x:match.rival.x,y:match.rival.y};drawPitch();});onlineCfg.socket.on("match:state",e=>{if(!onlineCfg.onlineMatch||e.roomId!==onlineCfg.roomId||!e.state)return;const st=e.state;if(Number.isFinite(Number(e.serverClock)))match.clock=Math.max(match.clock,Number(e.serverClock));if(Number.isFinite(st.x)&&Number.isFinite(st.y)){match.rival={x:Math.max(.08,Math.min(.92,st.x)),y:Math.max(.06,Math.min(.94,1-st.y))};match.rivalGoals=Math.max(0,Math.min(99,Number(st.goals)||0));match.hasBall=Boolean(st.rivalHasBall);match.rivalHasBall=Boolean(st.hasBall);if(Number.isFinite(Number(st.ballX))&&Number.isFinite(Number(st.ballY)))match.ball={x:Math.max(.02,Math.min(.98,Number(st.ballX))),y:Math.max(.02,Math.min(.98,1-Number(st.ballY)))};$("matchScore").textContent=match.playerGoals+" - "+match.rivalGoals;drawPitch();}});onlineCfg.socket.on("match:finished",e=>{const mine=(e.players||[]).find(p=>p.playerId===playerId),other=(e.players||[]).find(p=>p.playerId!==playerId);if(mine&&other){match.playerGoals=Number(mine.goals)||0;match.rivalGoals=Number(other.goals)||0;$("matchScore").textContent=match.playerGoals+" - "+match.rivalGoals;}onlineCfg.onlineMatch=false;onlineCfg.matchStartAt=0;onlineCfg.roomId=null;if(match.active)endFullMatch();setFriendStatus("🏁 Match finished. Final score: "+match.playerGoals+" - "+match.rivalGoals);});onlineCfg.socket.on("match:ended",e=>{onlineCfg.onlineMatch=false;onlineCfg.matchStartAt=0;onlineCfg.roomId=null;if(match.active)endFullMatch();setFriendStatus("Friend match ended: "+(e.message||e.reason||"connection closed"));});onlineCfg.socket.on("match:error",e=>{setFriendStatus(e.message);});};sc.onerror=()=>{setServerStatus("Server API connected, but Socket.IO client could not load.");};document.head.appendChild(sc);await refreshServerFriends();await loadApexLiveHub();startApexLeaderboardRefresh();}catch(e){setServerStatus("Could not connect: "+e.message);}}
+  async function connectOnlineOnce(){if(!onlineCfg.base){setServerStatus("Offline mode · online server has not been deployed/configured yet.");return;}if(!/^https:\/\//i.test(onlineCfg.base)){setServerStatus("Blocked: backend configuration must use HTTPS.");return;}if(!onlineCfg.deviceKey){setServerStatus("Secure recovery-key generation is unavailable. Use a modern browser over HTTPS.");return;}setServerStatus("Connecting…");onlineAccountApproved=false;try{const d=await api("/api/register",{method:"POST",body:JSON.stringify({profile:onlineProfile(),deviceKey:onlineCfg.deviceKey})});if(d.deviceKey){onlineCfg.deviceKey=d.deviceKey;try{localStorage.setItem("apexDeviceKey",d.deviceKey);}catch(_){}}if(d.token){onlineCfg.token=d.token;try{localStorage.setItem("eclipseDeviceToken",d.token);}catch(_){}}try{localStorage.setItem("eclipsePlayerId",d.playerId);}catch(_){}playerId=d.playerId;if($("myPlayerId"))$("myPlayerId").textContent=d.playerId;if(d.name)applyServerDisplayName(d.name);onlineAccountApproved=true;await api("/api/profile",{method:"PUT",body:JSON.stringify({profile:onlineProfile()})});if(d.nameConflict)setServerStatus("Your old nickname was already in use. Your unique server name is "+currentDisplayName()+".");try{const ownedStore=await api("/api/store");syncOwnedCardsToRoster(ownedStore.ownedCards,ownedStore.cardCatalog,ownedStore.cardLevels);}catch(_){}refreshTopGemBalance();refreshCareerVoucherBalance();const sc=document.createElement("script");sc.src=onlineCfg.base+"/socket.io/socket.io.js";sc.onload=()=>{if(!window.io){setServerStatus("Server connected, but live socket client did not load.");return;}if(onlineCfg.socket)onlineCfg.socket.disconnect();onlineCfg.socket=window.io(onlineCfg.base,{auth:{playerId:d.playerId,token:onlineCfg.token},transports:["websocket","polling"]});onlineCfg.socket.on("connect",()=>{setServerStatus("🟢 ONLINE · "+d.playerId);refreshServerFriends().catch(()=>{});refreshApexLeaderboard().catch(()=>{});});onlineCfg.socket.on("connect_error",e=>{setServerStatus("Socket connection error: "+e.message);});onlineCfg.socket.on("friend:status",e=>{const friend=savedFriends.find(f=>f.id===e.playerId);if(friend){friend.online=Boolean(e.online);try{localStorage.setItem("eclipseFriends",JSON.stringify(savedFriends));}catch(_){}renderFriends();}setFriendStatus(e.playerId+" is "+(e.online?"online":"offline"));});onlineCfg.socket.on("friend:invite",invite=>{if(confirm(invite.fromName+" invited you to a friend match. Accept?")){onlineCfg.roomId=invite.roomId;onlineCfg.socket.emit("match:accept",{roomId:invite.roomId});}else onlineCfg.socket.emit("match:decline",{roomId:invite.roomId});});onlineCfg.socket.on("match:ready",e=>{onlineCfg.roomId=e.roomId;onlineCfg.onlineMatch=true;onlineCfg.matchStartAt=Number(e.startAt)||Date.now();setFriendStatus("🟢 Online match connected! Shared 90-second match started.");startMode("headtohead","standard",true);const kickoffPlayers=Array.isArray(e.players)?e.players:[];const kickoff=kickoffPlayers.length?kickoffPlayers[0]===playerId:true;match.hasBall=kickoff;match.rivalHasBall=!kickoff;match.ball=kickoff?{x:match.player.x,y:match.player.y}:{x:match.rival.x,y:match.rival.y};drawPitch();});onlineCfg.socket.on("match:state",e=>{if(!onlineCfg.onlineMatch||e.roomId!==onlineCfg.roomId||!e.state)return;const st=e.state;if(Number.isFinite(Number(e.serverClock)))match.clock=Math.max(match.clock,Number(e.serverClock));if(Number.isFinite(st.x)&&Number.isFinite(st.y)){match.rival={x:Math.max(.08,Math.min(.92,st.x)),y:Math.max(.06,Math.min(.94,1-st.y))};match.rivalGoals=Math.max(0,Math.min(99,Number(st.goals)||0));match.hasBall=Boolean(st.rivalHasBall);match.rivalHasBall=Boolean(st.hasBall);if(Number.isFinite(Number(st.ballX))&&Number.isFinite(Number(st.ballY)))match.ball={x:Math.max(.02,Math.min(.98,Number(st.ballX))),y:Math.max(.02,Math.min(.98,1-Number(st.ballY)))};$("matchScore").textContent=match.playerGoals+" - "+match.rivalGoals;drawPitch();}});onlineCfg.socket.on("match:finished",e=>{const mine=(e.players||[]).find(p=>p.playerId===playerId),other=(e.players||[]).find(p=>p.playerId!==playerId);if(mine&&other){match.playerGoals=Number(mine.goals)||0;match.rivalGoals=Number(other.goals)||0;$("matchScore").textContent=match.playerGoals+" - "+match.rivalGoals;}onlineCfg.onlineMatch=false;onlineCfg.matchStartAt=0;onlineCfg.roomId=null;if(match.active)endFullMatch();setFriendStatus("🏁 Match finished. Final score: "+match.playerGoals+" - "+match.rivalGoals);});onlineCfg.socket.on("match:ended",e=>{onlineCfg.onlineMatch=false;onlineCfg.matchStartAt=0;onlineCfg.roomId=null;if(match.active)endFullMatch();setFriendStatus("Friend match ended: "+(e.message||e.reason||"connection closed"));});onlineCfg.socket.on("match:error",e=>{setFriendStatus(e.message);});};sc.onerror=()=>{setServerStatus("Server API connected, but Socket.IO client could not load.");};document.head.appendChild(sc);await refreshServerFriends();await loadApexLiveHub();startApexLeaderboardRefresh();}catch(e){setServerStatus("Could not connect: "+e.message);}}
   function connectOnline(){if(connectPromise)return connectPromise;connectPromise=connectOnlineOnce().finally(()=>{connectPromise=null;});return connectPromise;}
   renderMatchSquadPicker();
   if($("connectServerBtn"))$("connectServerBtn").addEventListener("click",connectOnline);
-  if($("saveNicknameBtn"))$("saveNicknameBtn").addEventListener("click",async()=>{const name=currentDisplayName();if(!nicknameInput||!name||name==="Eclipse Player"&&!nicknameInput.value.trim()){setServerStatus("Enter a name first.");return;}const p=readSavedProfile();p.name=name;if(!writeSavedProfile(p)){setServerStatus("Could not save name; browser storage may be full or blocked.");return;}try{await api("/api/profile",{method:"PUT",body:JSON.stringify({profile:onlineProfile()})});setServerStatus("Name saved on this device and online.");}catch(e){setServerStatus("Name saved on this device. Online sync unavailable.");}});
+  if($("saveNicknameBtn"))$("saveNicknameBtn").addEventListener("click",async()=>{
+    const name=String(nicknameInput?.value||"").normalize("NFKC").replace(/\s+/gu," ").trim().slice(0,24);
+    if(!nicknameInput||!name){setServerStatus("Enter a name first.");return;}
+    if(onlineCfg.base&&onlineCfg.token){
+      try{
+        const result=await api("/api/profile",{method:"PUT",body:JSON.stringify({profile:onlineProfile(name)})});
+        applyServerDisplayName(result.profile?.name||name);
+        setServerStatus("Unique player name saved online.");
+      }catch(error){
+        if(/already taken/i.test(error.message))setServerStatus("That name is already taken. Choose a different name.");
+        else setServerStatus("Name was not changed online: "+error.message);
+      }
+    }else{
+      applyServerDisplayName(name);
+      setServerStatus("Name saved on this device. Connect online to check that it is unique.");
+    }
+  });
   if($("copyPlayerIdBtn"))$("copyPlayerIdBtn").addEventListener("click",()=>{const value=localStorage.getItem("eclipsePlayerId")||playerId;if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(value).then(()=>toast("Player ID copied")).catch(()=>{setFriendStatus("Select and copy your ID manually: "+value);});else{setFriendStatus("Select and copy your ID manually: "+value);}});
   if($("showProfileCodeBtn"))$("showProfileCodeBtn").addEventListener("click",()=>{const profile={id:playerId,name:currentDisplayName(),xp:career.xp,goals:career.goals,saves:career.saves,wins:career.tournamentWins,best:career.bestScore,ovr:Math.min(99,92+Math.floor(career.xp/500))};$("profileShareCode").value=btoa(unescape(encodeURIComponent(JSON.stringify(profile))));setFriendStatus("Send this profile code to your friend so they can compare progress.");});
   if($("addFriendBtn"))$("addFriendBtn").addEventListener("click",async()=>{const value=$("friendIdInput").value.trim(),id=value.toUpperCase(),own=localStorage.getItem("eclipsePlayerId")||playerId,isId=/^EA-[A-Z0-9]{3,8}-[A-Z0-9]{3,8}$/.test(id);if(!value){setFriendStatus("Enter a player name or EA player ID.");return;}if(isId&&id===own){setFriendStatus("That is your own ID.");return;}if(isId&&savedFriends.some(f=>f.id===id)){setFriendStatus("That friend is already on your list.");return;}if(!onlineCfg.base){setFriendStatus("Connect to the online server to find players by name or ID.");return;}try{const payload=isId?{friendId:id}:{friendName:value};const d=await api("/api/friends",{method:"POST",body:JSON.stringify(payload)});if(!savedFriends.some(f=>f.id===d.friend.id))savedFriends.push(d.friend);localStorage.setItem("eclipseFriends",JSON.stringify(savedFriends));setFriendStatus("Added "+d.friend.name+" to your friends!");$("friendIdInput").value="";renderFriends();await refreshServerFriends();}catch(e){setFriendStatus("Could not add friend: "+e.message);}});
@@ -1867,18 +2020,19 @@ const goalkeepers = [
     main.disabled=shotResolving;
     $("shootBtn")?.classList.toggle("hidden",match.active||deviceProfile.type==="ipad");
   }
-  function startMode(nextMode,challenge="standard",liveOnlineMatch=false){
+  function startMode(nextMode,challenge="standard",liveOnlineMatch=false,practiceMode=false){
     cancelPendingAttemptTimers();
+    trainingActive=Boolean(practiceMode);
     dailyChallengeActive=false;
     document.documentElement.dataset.activeDevice=deviceProfile.type;
     const isRandomRush=nextMode==="random";
     if(isRandomRush){const choices=["penalty","freekick","longshot","goalkeeping","vsattack","crossbar","survival"];nextMode=choices[Math.floor(Math.random()*choices.length)];}
     mode=nextMode;h2hChallenge=challenge;shotTaken=false;shotResolving=false;ballAnim=null;keeperMotion=null;
-    activeRewardSessionId=null;activeRewardSessionPromise=null;rewardClaimedThisGame=false;activeRewardEventId=pendingApexEventId;activeRewardEventCompleted=false;pendingApexEventId="";
-    if(onlineCfg.base&&onlineCfg.token)activeRewardSessionPromise=api("/api/games/start",{method:"POST",body:JSON.stringify({mode,eventId:activeRewardEventId})}).then(data=>{activeRewardSessionId=data.sessionId;return data.sessionId;}).catch(error=>{activeRewardSessionId=null;activeRewardSessionPromise=null;toast("Online game session could not start: "+error.message);return null;});
-    if(!isRandomRush){recentModes=[nextMode,...recentModes.filter(x=>x!==nextMode)].slice(0,5);try{localStorage.setItem("eclipseRecentModes",JSON.stringify(recentModes));}catch(_){}renderModeTools();}
+    activeRewardSessionId=null;activeRewardSessionPromise=null;rewardClaimedThisGame=false;activeRewardEventId=trainingActive?"":pendingApexEventId;activeRewardEventCompleted=false;pendingApexEventId="";
+    if(!trainingActive&&onlineCfg.base&&onlineCfg.token)activeRewardSessionPromise=api("/api/games/start",{method:"POST",body:JSON.stringify({mode,eventId:activeRewardEventId})}).then(data=>{activeRewardSessionId=data.sessionId;return data.sessionId;}).catch(error=>{activeRewardSessionId=null;activeRewardSessionPromise=null;toast("Online game session could not start: "+error.message);return null;});
+    if(!isRandomRush&&!trainingActive){recentModes=[nextMode,...recentModes.filter(x=>x!==nextMode)].slice(0,5);try{localStorage.setItem("eclipseRecentModes",JSON.stringify(recentModes));}catch(_){}renderModeTools();}
     if(mode==="headtohead"){onlineCfg.onlineMatch=Boolean(liveOnlineMatch&&onlineCfg.roomId&&onlineCfg.socket?.connected);onlineCfg.lastStateAt=0;}
-    match.active=mode==="headtohead";match.finished=false;match.clock=0;match.playerGoals=0;match.rivalGoals=h2hChallenge==="comeback"?2:0;match.rankPoints=0;match.rank="ROOKIE III";match.player={x:.5,y:.76};match.rival={x:.5,y:.24};match.ball={x:.5,y:.76};match.move="";match.moveX=0;match.moveY=0;match.sprint=false;match.hasBall=true;match.rivalHasBall=false;match.lastRivalShot=0;match.lastTackleAt=0;match.lastAutoTackleAt=0;match.lastRivalTackleAt=0;match.passUntil=0;match.passReceiverSlot=-1;match.shotAnim=null;match.lastShot=null;match.teammates=[];match.rivalTeammates=[];match.controlledName=selectedPlayer;
+    match.active=mode==="headtohead";match.finished=false;match.ranked=match.active&&h2hChallenge==="ranked"&&!trainingActive&&!onlineCfg.onlineMatch;match.clock=0;match.playerGoals=0;match.rivalGoals=h2hChallenge==="comeback"?2:0;match.rankPoints=0;match.rank="ROOKIE III";match.player={x:.5,y:.76};match.rival={x:.5,y:.24};match.ball={x:.5,y:.76};match.move="";match.moveX=0;match.moveY=0;match.sprint=false;match.hasBall=true;match.rivalHasBall=false;match.lastRivalShot=0;match.lastTackleAt=0;match.lastAutoTackleAt=0;match.lastRivalTackleAt=0;match.passUntil=0;match.passReceiverSlot=-1;match.shotAnim=null;match.lastShot=null;match.teammates=[];match.rivalTeammates=[];match.controlledName=selectedPlayer;match.teamChemistry=calculateLineupChemistry();resetMatchStats();
     if(match.active){renderMatchSquadPicker();buildMatchTeams();}
     applyCurrentTeamKits();
     $("matchHud").classList.toggle("hidden",!match.active);$("matchControls").classList.toggle("hidden",!match.active);$("matchSquadPicker")?.classList.toggle("hidden",!match.active);$("matchCameraControls").classList.remove("hidden");
@@ -1891,7 +2045,7 @@ const goalkeepers = [
     }$("matchResult").classList.add("hidden");$("matchResult").textContent="";
     $("powerSlider").classList.toggle("hidden",match.active);$("curlStyleBtn")?.classList.toggle("hidden",match.active||mode==="goalkeeping"||mode==="survival");$("powerSlider").disabled=match.active;$("shootBtn").classList.toggle("hidden",match.active||deviceProfile.type==="ipad");$("matchRank").textContent="ROOKIE III · 0 PTS";
     score=0;attempt=1;if(mode==="headtohead"||mode==="vsattack"){opponentScore=0;matchMinute=0;matchAttacks=0;}
-    $("homeScreen").classList.add("hidden");$("gameScreen").classList.remove("hidden");
+    $("homeScreen").classList.add("hidden");$("trainingGroundScreen")?.classList.add("hidden");$("gameScreen").classList.remove("hidden");
     // Reset scroll for every match. H2H previously stayed at the old home-page offset.
     window.scrollTo(0,0);document.documentElement.scrollTop=0;document.body.scrollTop=0;
     window.ApexMatch3D?.resume?.();
@@ -1902,7 +2056,7 @@ const goalkeepers = [
     $("nextBtn").classList.add("hidden");$("aimTip").textContent=(mode==="goalkeeping"||mode==="survival")?"CHOOSE A DIVE · THEN SAVE THE SHOT":mode==="crossbar"?"AIM FOR THE CROSSBAR ZONE · THEN SHOOT":"AIM INSIDE THE GOAL · DRAG TO THE TOP CORNERS";
     aim={x:.5,y:.055};keeperDive="center";keeperMotion=null;$("feedback").textContent="Ready when you are.";$("scoreValue").textContent=score;$("roundLabel").textContent="ATTEMPT "+String(attempt).padStart(2,"0");$("difficultyLabel").textContent=difficulty.toUpperCase()+" LEVEL";
     syncUniversalTouchControls();
-    if(match.active){$("aimTip").textContent="MOVE YOUR PLAYER · PASS · TACKLE · SHOOT";$("roundLabel").textContent=h2hChallenge==="comeback"?"COMEBACK · 0–2 DOWN":h2hChallenge==="golden"?"GOLDEN GOAL · FIRST TO SCORE":"KICK-OFF · 00:00";$("controlHeading").textContent=h2hChallenge==="comeback"?"Comeback challenge":h2hChallenge==="golden"?"Golden goal against AI":"H2H · Play against AI";$("controlText").textContent="Move with the joystick, create space, pass, tackle and shoot. AI difficulty: "+difficulty+".";resizeCanvas();startMatchLoop();}else{resizeCanvas();window.scrollTo({top:0,behavior:"smooth"});}
+    if(match.active){const aiDifficulty=currentMatchDifficulty();$("aimTip").textContent="MOVE YOUR PLAYER · PASS · TACKLE · SHOOT";$("roundLabel").textContent=h2hChallenge==="comeback"?"COMEBACK · 0–2 DOWN":h2hChallenge==="golden"?"GOLDEN GOAL · FIRST TO SCORE":match.ranked?"DIVISION H2H · "+localDivision().name:"KICK-OFF · 00:00";$("controlHeading").textContent=h2hChallenge==="comeback"?"Comeback challenge":h2hChallenge==="golden"?"Golden goal against AI":match.ranked?"Division H2H · "+localDivision().name:"H2H · Play against AI";$("controlText").textContent="Move with the joystick, create space, pass, tackle and shoot. AI difficulty: "+aiDifficulty+"."+(trainingActive?" Training only. No rewards or career progress.":match.ranked?" Your division is saved on this device.":"");$("difficultyLabel").textContent=match.ranked?"RANKED AI · "+aiDifficulty.toUpperCase():aiDifficulty.toUpperCase()+" LEVEL";if(match.ranked)$("matchRank").textContent=localDivision().name+" · "+localRank.rating+" RP";resizeCanvas();startMatchLoop();}else{resizeCanvas();window.scrollTo({top:0,behavior:"smooth"});}
   }
   if($("featuredEventPlay"))$("featuredEventPlay").addEventListener("click",()=>startMode("vsattack"));
   function switchControlToTeammate(slot){
@@ -1919,6 +2073,8 @@ const goalkeepers = [
     const tick=(now)=>{
       if(!match.active||match.finished)return;
       const dt=Math.min(.05,(now-match.lastTick)/1000);match.lastTick=now;
+      if(match.hasBall||match.passUntil>now)matchStats.playerPossessionSeconds+=dt;
+      else if(match.rivalHasBall)matchStats.rivalPossessionSeconds+=dt;
       if(onlineCfg.onlineMatch&&onlineCfg.matchStartAt)match.clock=Math.min(90,Math.max(0,(Date.now()-onlineCfg.matchStartAt)/1000));else match.clock+=dt;
       if(h2hChallenge==="golden"&&(match.playerGoals>0||match.rivalGoals>0)){match.clock=90;endFullMatch();return;}
       if(match.clock>=90){match.clock=90;endFullMatch();return;}
@@ -1931,7 +2087,7 @@ const goalkeepers = [
         if(t>=1){
           match.shotAnim=null;
           if(shot.scored){
-            match.playerGoals++;match.rankPoints+=100;
+            match.playerGoals++;matchStats.goals++;match.rankPoints+=100;
             $("feedback").textContent="GOAL! +100 RANK POINTS";
             resetMatchPositions();
           }else{
@@ -1948,7 +2104,8 @@ const goalkeepers = [
       const axisX=Math.max(-1,Math.min(1,match.moveX)),axisY=Math.max(-1,Math.min(1,match.moveY));
       const inputMagnitude=Math.min(1,Math.hypot(axisX,axisY));
       if(inputMagnitude>.08&&match.hasBall&&!match.passUntil){
-        const speed=match.sprint?10.5:8.0,rawX=axisX/inputMagnitude,rawY=axisY/inputMagnitude;
+        const speedStyleBonus=(controlledPlayerHasPlayStyle("Rapid")||controlledPlayerHasPlayStyle("Quick Step"))?1.1:1;
+        const speed=(match.sprint?10.5:8.0)*speedStyleBonus,rawX=axisX/inputMagnitude,rawY=axisY/inputMagnitude;
         const cameraView=window.ApexMatch3D?.getCameraView?.();
         // In the sideline camera, screen-up is the opposite of the pitch's
         // positive field axes. Keep the joystick's screen directions intuitive:
@@ -1962,7 +2119,8 @@ const goalkeepers = [
       match.player.y=Math.max(.045,Math.min(.955,match.player.y));
 
       if(!onlineCfg.onlineMatch){
-        const aiLevel=difficulty==="Legend"?8.2:difficulty==="Rookie"?5.2:6.6;
+        const aiDifficulty=currentMatchDifficulty();
+        const aiLevel=aiDifficulty==="Legend"?8.2:aiDifficulty==="Rookie"?5.2:6.6;
         let targetX=match.ball.x,targetY=match.ball.y;
         if(match.rivalHasBall){
           const defenders=[match.player,...match.teammates];
@@ -1976,9 +2134,10 @@ const goalkeepers = [
         const rivalToBall=matchDistance(match.rival,match.ball);
         if(match.hasBall&&toRival<1.35&&now-(match.lastRivalTackleAt||0)>900){
           match.lastRivalTackleAt=now;
-          const rivalRating=difficulty==="Legend"?125:difficulty==="Rookie"?92:110;
+          const aiDifficulty=currentMatchDifficulty();
+          const rivalRating=aiDifficulty==="Legend"?125:aiDifficulty==="Rookie"?92:110;
           const userRating=Number(match.controlledRating)||90;
-          const difficultyBonus=difficulty==="Legend"?.10:difficulty==="Rookie"?-.08:0;
+          const difficultyBonus=aiDifficulty==="Legend"?.10:aiDifficulty==="Rookie"?-.08:0;
           const rivalTackleChance=Math.max(.14,Math.min(.62,.34+(rivalRating-userRating)*.003+difficultyBonus));
           if(Math.random()<rivalTackleChance){
             match.hasBall=false;match.rivalHasBall=true;
@@ -2007,6 +2166,7 @@ const goalkeepers = [
         }else if(t>=1){
           const receiver=match.passReceiverSlot;
           match.passUntil=0;match.passReceiverSlot=-1;
+          matchStats.passesCompleted++;
           switchControlToTeammate(receiver);
         }
       }else if(match.hasBall){
@@ -2025,14 +2185,23 @@ const goalkeepers = [
         else if(!onlineCfg.onlineMatch&&rivalDistance<2.1){match.rivalHasBall=true;$("feedback").textContent="RIVAL COLLECTS THE BALL.";}
       }
 
-      if(!onlineCfg.onlineMatch&&match.rivalHasBall&&match.rival.y>.72&&match.clock-match.lastRivalShot>(difficulty==="Legend"?7.5:10)){
+      const aiDifficulty=currentMatchDifficulty();
+      if(!onlineCfg.onlineMatch&&match.rivalHasBall&&match.rival.y>.72&&match.clock-match.lastRivalShot>(aiDifficulty==="Legend"?7.5:10)){
         match.lastRivalShot=match.clock;
-        const chance=difficulty==="Legend"?.66:difficulty==="Rookie"?.27:.46;
+        matchStats.opponentShots++;matchStats.opponentShotsOnTarget++;
+        const keeper=goalkeepers.find(item=>item.name===selectedGoalkeeper)||goalkeepers[0];
+        const keeperStyles=getPlayerPlayStyles(keeper,true).map(style=>style.name);
+        const keeperRating=Math.max(80,Number(keeper.rating)||90);
+        const styleSaveBonus=(keeperStyles.includes("Far Reach")?.055:0)+(keeperStyles.includes("1v1 Close Down")?.045:0)+(keeperStyles.includes("Footwork")?.03:0);
+        const baseChance=aiDifficulty==="Legend"?.66:aiDifficulty==="Rookie"?.27:.46;
+        const keeperBonus=Math.max(0,Math.min(.16,(keeperRating-100)*.0025+styleSaveBonus));
+        const chance=Math.max(.12,Math.min(.76,baseChance-keeperBonus));
         if(Math.random()<chance){
           match.rivalGoals++;match.lastShot={start:now,scored:true,x:match.rival.x};
           $("feedback").textContent="THE AI SCORES! Kick-off. You can answer back.";
           resetMatchPositions();
         }else{
+          matchStats.keeperSaves++;
           match.lastShot={start:now,scored:false,x:match.rival.x};
           match.rivalHasBall=false;match.hasBall=false;
           match.ball={x:Math.max(.18,Math.min(.82,match.rival.x+(Math.random()-.5)*.25)),y:.78};
@@ -2084,22 +2253,25 @@ const goalkeepers = [
       }
       if(bestIndex<0){$("feedback").textContent="No teammate available to receive the pass.";return;}
       const target=match.teammates[bestIndex];
+      matchStats.passesAttempted++;
       match.passFromX=match.ball.x;match.passFromY=match.ball.y;
       match.passToX=Math.max(.06,Math.min(.94,target.x));
       match.passToY=Math.max(.06,Math.min(.94,target.y-.025));
       match.passReceiverSlot=bestIndex;match.passStartedAt=performance.now();
-      match.passDuration=Math.max(300,Math.min(780,bestDistance*16));match.passUntil=match.passStartedAt+match.passDuration;
+      const hasPassingStyle=controlledPlayerHasPlayStyle("Pinged Pass")||controlledPlayerHasPlayStyle("Incisive Pass")||controlledPlayerHasPlayStyle("Tiki Taka");
+      match.passDuration=Math.max(260,Math.min(780,bestDistance*16*(hasPassingStyle?.88:1)));match.passUntil=match.passStartedAt+match.passDuration;
       match.hasBall=false;match.rivalHasBall=false;
       $("feedback").textContent="PASS TO "+target.name.toUpperCase()+" · "+target.ovr+" OVR";
     }else if(action==="tackle"){
       const now=performance.now();
       if(now-match.lastTackleAt<650){$("feedback").textContent="TACKLE RECHARGING…";return;}
       match.lastTackleAt=now;
+      if(!match.hasBall&&match.rivalHasBall)matchStats.tacklesAttempted++;
       const targets=[match.rival,...match.rivalTeammates].filter(Boolean);
       const nearest=match.rivalHasBall?match.rival:targets.reduce((best,actor)=>matchDistance(match.ball,actor)<matchDistance(match.ball,best)?actor:best,targets[0]||match.rival);
       const tackleDistance=nearest?matchDistance(match.player,nearest):Infinity;
       if(!match.hasBall&&match.rivalHasBall&&tackleDistance<5.2){
-        match.hasBall=true;match.rivalHasBall=false;match.passUntil=0;match.passReceiverSlot=-1;match.rankPoints+=20;
+        match.hasBall=true;match.rivalHasBall=false;match.passUntil=0;match.passReceiverSlot=-1;match.rankPoints+=20;matchStats.tacklesWon++;
         match.ball={x:match.player.x,y:match.player.y-.025};updateRank();
         $("feedback").textContent="SUCCESSFUL TACKLE! +20 RANK POINTS";
       }else if(!match.hasBall&&!match.rivalHasBall&&matchDistance(match.player,match.ball)<3.0){
@@ -2116,11 +2288,15 @@ const goalkeepers = [
       // Aim at the far inside post. The AI keeper has a real chance to save,
       // with close-range attacks and high-rated finishers earning better odds.
       const targetX=match.player.x<.5?.59:.41;
-      const keeperRating=108;
-      const keeperSkill=Math.max(.08,Math.min(.22,(keeperRating-85)*.008));
+      const keeper=goalkeepers.find(item=>item.name===selectedGoalkeeper)||goalkeepers[0];
+      const keeperStyles=getPlayerPlayStyles(keeper,true).map(style=>style.name);
+      const keeperStyleBonus=(keeperStyles.includes("Far Reach")?.06:0)+(keeperStyles.includes("1v1 Close Down")?.045:0)+(keeperStyles.includes("Footwork")?.025:0);
+      const keeperSkill=Math.max(.08,Math.min(.29,(Number(keeper.rating||90)-85)*.004+keeperStyleBonus));
       const finisherBonus=Math.max(0,Math.min(.12,(ovr-90)*.003));
-      const goalChance=Math.max(.12,Math.min(.62,.26+distanceFactor*.20+finisherBonus+wide*.08-keeperSkill));
+      const shotStyleBonus=controlledPlayerHasPlayStyle("Finesse Shot")?.07:controlledPlayerHasPlayStyle("Power Shot")?.05:0;
+      const goalChance=Math.max(.12,Math.min(.70,.26+distanceFactor*.20+finisherBonus+wide*.08+shotStyleBonus-keeperSkill));
       const scored=Math.random()<goalChance;
+      matchStats.shots++;matchStats.shotsOnTarget++;
       const start=performance.now();
       match.lastShot={start,scored,x:targetX};
       match.shotAnim={start,duration:720,fromX:match.ball.x,fromY:match.ball.y,toX:targetX,toY:.025,scored};
@@ -2129,22 +2305,25 @@ const goalkeepers = [
     }
     updateRank();$("matchScore").textContent=match.playerGoals+" - "+match.rivalGoals;drawPitch();
   }
-  function updateRank(){const tiers=[["LEGENDARY",1000],["CHAMPION",600],["PRO I",350],["PRO II",200],["PRO III",100],["ROOKIE I",50],["ROOKIE II",20],["ROOKIE III",0]];match.rank=(tiers.find(t=>match.rankPoints>=t[1])||tiers[tiers.length-1])[0];$("matchRank").textContent=match.rank+" · "+match.rankPoints+" PTS";}
+  function updateRank(){const tiers=[["LEGENDARY",1000],["CHAMPION",600],["PRO I",350],["PRO II",200],["PRO III",100],["ROOKIE I",50],["ROOKIE II",20],["ROOKIE III",0]];match.rank=(tiers.find(t=>match.rankPoints>=t[1])||tiers[tiers.length-1])[0];$("matchRank").textContent=match.ranked?localDivision().name+" · "+localRank.rating+" RP +"+match.rankPoints+" FORM":match.rank+" · "+match.rankPoints+" PTS";}
   async function endFullMatch(){
     if(match.finished)return;
     match.active=false;match.finished=true;resetJoystick();match.sprint=false;
     $("matchControls").classList.add("hidden");$("matchCameraControls").classList.add("hidden");
     cancelAnimationFrame(animationFrame);updateRank();
     const outcome=match.playerGoals>match.rivalGoals?"WIN":match.playerGoals===match.rivalGoals?"DRAW":"LOSS";
+    const rankResult=match.ranked?recordLocalRankResult(outcome):null;
     const result=$("matchResult");result.classList.remove("hidden");result.classList.toggle("match-result-celebrating",outcome==="WIN");
     const confetti=outcome==="WIN"?'<div class="match-confetti" aria-hidden="true">'+Array.from({length:34},(_,i)=>'<i style="--i:'+i+';--x:'+((i*37)%100)+'%;--delay:'+((i%9)*.07)+'s;--spin:'+((i*53)%360)+'deg"></i>').join("")+'</div>':"";
-    result.innerHTML=confetti+'<div class="match-result-kicker">FULL TIME</div><div class="match-result-title">'+(outcome==="WIN"?"YOU WIN!":outcome==="DRAW"?"IT’S A DRAW":"MATCH FINISHED")+'</div><div class="match-result-score">'+match.playerGoals+' <span>−</span> '+match.rivalGoals+'</div><div class="match-result-rank">RANK · '+match.rank+' · '+match.rankPoints+' PTS</div><div class="match-result-reward" role="status">Checking your match gem reward…</div>';
-    $("feedback").textContent="FULL TIME · "+match.playerGoals+" - "+match.rivalGoals+" · "+outcome+" · RANK "+match.rank;
-    $("roundLabel").textContent="FULL TIME";
+    const divisionLine=rankResult?'<div class="match-result-division">'+rankResult.division+' · '+(rankResult.change>=0?"+":"")+rankResult.change+' RP · TOTAL '+rankResult.rating+' RP</div>':"";
+    const practiceLine=trainingActive?'<div class="match-result-practice">TRAINING MATCH · NO REWARDS OR RANK CHANGE</div>':"";
+    result.innerHTML=confetti+'<div class="match-result-kicker">'+(trainingActive?"PRACTICE REPORT":"FULL TIME")+'</div><div class="match-result-title">'+(outcome==="WIN"?"YOU WIN!":outcome==="DRAW"?"IT’S A DRAW":"MATCH FINISHED")+'</div><div class="match-result-score">'+match.playerGoals+' <span>−</span> '+match.rivalGoals+'</div><div class="match-result-rank">MATCH FORM · '+match.rank+' · '+match.rankPoints+' PTS</div>'+divisionLine+practiceLine+matchAnalysisMarkup()+'<div class="match-result-reward" role="status">'+(trainingActive?"Practice only. No gems or career rewards.":"Checking your match gem reward…")+'</div>';
+    $("feedback").textContent=(trainingActive?"PRACTICE COMPLETE · ":"FULL TIME · ")+match.playerGoals+" - "+match.rivalGoals+" · "+outcome+" · RANK "+match.rank;
+    $("roundLabel").textContent=trainingActive?"PRACTICE COMPLETE":"FULL TIME";
     drawPitch();
     const rewardLine=result.querySelector(".match-result-reward");
-    const reward=await claimGameReward(score);
-    if(rewardLine&&result.isConnected){
+    const reward=trainingActive?null:await claimGameReward(score);
+    if(rewardLine&&result.isConnected&&!trainingActive){
       if(reward&&Number.isFinite(Number(reward.reward)))rewardLine.textContent=(reward.unlimitedGems?"∞ ADMIN GEMS":"◇ +"+Number(reward.reward).toLocaleString()+" GEMS")+" · BALANCE "+(reward.unlimitedGems?"∞":Number(reward.gems).toLocaleString());
       else rewardLine.textContent=onlineCfg.base&&onlineCfg.token?"Gem reward could not be confirmed. Check your connection and match history.":"Connect online before kickoff to earn server-verified gems.";
     }
@@ -2174,7 +2353,7 @@ const goalkeepers = [
       if(matchAttacks>=5){activeRewardEventCompleted=activeRewardEventId==="apex-ascension"||(activeRewardEventId==="game-changers"&&Math.floor(score/100)>opponentScore);claimGameReward(score,activeRewardEventCompleted);}
     }
     $("scoreValue").textContent=mode==="headtohead"||mode==="vsattack"?Math.floor(score/100)+"-"+opponentScore:score;
-    const careerLine=awardProgress(success);playCue(success?"goal":"save");if(success&&mode!=="goalkeeping"&&mode!=="survival")celebrationUntil=performance.now()+900;if(mode==="vsattack"&&matchAttacks>=5&&Math.floor(score/100)>opponentScore&&!tournamentActive){career.tournamentWins++;career.unlockWins=(career.unlockWins||0)+1;saveCareer();message+=" 🏆 VS ATTACK WON! Total wins: "+career.tournamentWins;}if(success&&mode!=="goalkeeping"&&mode!=="survival")message="🏆 "+message+"  ✨ GOAL CELEBRATION!";$("feedback").textContent=message+"  |  "+careerLine+"  |  Press R to replay your last shot.";
+    const careerLine=trainingActive?"TRAINING ONLY · NO CAREER PROGRESS":awardProgress(success);playCue(success?"goal":"save");if(success&&mode!=="goalkeeping"&&mode!=="survival")celebrationUntil=performance.now()+900;if(!trainingActive&&mode==="vsattack"&&matchAttacks>=5&&Math.floor(score/100)>opponentScore&&!tournamentActive){career.tournamentWins++;career.unlockWins=(career.unlockWins||0)+1;saveCareer();message+=" 🏆 VS ATTACK WON! Total wins: "+career.tournamentWins;}if(success&&mode!=="goalkeeping"&&mode!=="survival")message="🏆 "+message+"  ✨ GOAL CELEBRATION!";$("feedback").textContent=message+"  |  "+careerLine+"  |  Press R to replay your last shot.";
     $("shootBtn").classList.add("hidden");$("nextBtn").classList.remove("hidden");syncUniversalTouchControls();
     $("nextBtn").textContent=(mode==="headtohead"&&matchMinute>=90)||(mode==="vsattack"&&matchAttacks>=5)?"FINISH MATCH":"NEXT ATTACK →";
     $("roundLabel").textContent=mode==="headtohead"?matchMinute+"' · "+(matchMinute>=90?"FULL TIME":"MATCH LIVE"):mode==="vsattack"?"ATTACK "+matchAttacks+" / 5":"ATTEMPT "+String(attempt).padStart(2,"0")+" · COMPLETE";
@@ -2241,9 +2420,12 @@ const goalkeepers = [
     // Hassan automatically reads and dives toward every incoming shot.
     if(isHassan)keeperDive=targetSide;
     const matchedDive=targetSide===keeperDive;
-    const keeperRating=(goalkeepers.find(g=>g.name===selectedGoalkeeper)||goalkeepers[0]).rating;
+    const keeper=goalkeepers.find(g=>g.name===selectedGoalkeeper)||goalkeepers[0];
+    const keeperRating=keeper.rating;
+    const keeperStyles=getPlayerPlayStyles(keeper,true).map(style=>style.name);
     const reactionBonus=isHassan?1:Math.max(0,(keeperRating-85)*.008);
-    const save=isHassan?true:(matchedDive?Math.random()<Math.min(.99,.72+reactionBonus):Math.random()<Math.min(.78,.08+reactionBonus+(difficulty==="Rookie"?.12:0)));
+    const styleDiveBonus=(keeperStyles.includes("Far Reach")?.08:0)+(keeperStyles.includes("Footwork")?.045:0)+(keeperStyles.includes("1v1 Close Down")&&targetSide==="center"?.05:0);
+    const save=isHassan?true:(matchedDive?Math.random()<Math.min(.995,.72+reactionBonus+styleDiveBonus):Math.random()<Math.min(.84,.08+reactionBonus+styleDiveBonus*.6+(difficulty==="Rookie"?.12:0)));
     const diveSide=isHassan?(targetSide==="left"?-1:targetSide==="right"?1:0):(keeperDive==="left"?-1:keeperDive==="right"?1:0);
     const diveTargetX=isHassan?aim.x:(keeperDive==="left"?.28:keeperDive==="right"?.72:.5);
     ballAnim={fromX:cw*.5,fromY:ch*.28,toX:aim.x*cw,toY:aim.y*ch,start:performance.now(),duration:560};
@@ -2328,6 +2510,10 @@ const goalkeepers = [
   document.addEventListener("click",e=>{
     const teamButton=e.target.closest("[data-open-team-layout]");
     if(teamButton){e.preventDefault();openTeamLayout();return;}
+    const trainingButton=e.target.closest("[data-open-training]");
+    if(trainingButton){e.preventDefault();openTrainingGround();return;}
+    const trainingModeButton=e.target.closest("#trainingGroundScreen [data-training-mode]");
+    if(trainingModeButton){e.preventDefault();startMode(trainingModeButton.dataset.trainingMode,"standard",false,true);return;}
     const youtubeButton=e.target.closest("[data-open-youtube]");
     if(!youtubeButton)return;
     e.preventDefault();
@@ -2336,8 +2522,9 @@ const goalkeepers = [
   $("youtubeBackBtn").addEventListener("click",closeYouTubeArea);
   document.querySelectorAll("[data-difficulty]").forEach(b=>b.addEventListener("click",()=>{difficulty=b.dataset.difficulty;document.querySelectorAll("[data-difficulty]").forEach(x=>{const selected=x===b;x.classList.toggle("selected",selected);x.setAttribute("aria-pressed",String(selected));});}));
 
+  renderLocalRankPanel();
   $("playNowBtn").addEventListener("click",()=>{document.querySelector(".mode-section")?.scrollIntoView({behavior:"smooth",block:"start"});toast("Choose a challenge to begin")});
-  $("backBtn").addEventListener("click",()=>{if(mode==="headtohead"&&onlineCfg.onlineMatch&&onlineCfg.roomId&&onlineCfg.socket?.connected)onlineCfg.socket.emit("match:leave",{roomId:onlineCfg.roomId});onlineCfg.onlineMatch=false;onlineCfg.matchStartAt=0;onlineCfg.roomId=null;dailyChallengeActive=false;cancelPendingAttemptTimers();shotTaken=false;shotResolving=false;if(mode!=="headtohead"&&mode!=="vsattack"&&!rewardClaimedThisGame)claimGameReward(score,activeRewardEventCompleted);match.active=false;cancelAnimationFrame(animationFrame);$("matchHud").classList.add("hidden");$("matchControls").classList.add("hidden");$("matchCameraControls").classList.add("hidden");resetJoystick();window.ApexMatch3D?.pause?.();$("gameScreen").classList.add("hidden");$("homeScreen").classList.remove("hidden");ballAnim=null;cancelAnimationFrame(animationFrame);window.scrollTo({top:0,behavior:"auto"})});
+  $("backBtn").addEventListener("click",()=>{const returnToTraining=trainingActive;if(mode==="headtohead"&&onlineCfg.onlineMatch&&onlineCfg.roomId&&onlineCfg.socket?.connected)onlineCfg.socket.emit("match:leave",{roomId:onlineCfg.roomId});onlineCfg.onlineMatch=false;onlineCfg.matchStartAt=0;onlineCfg.roomId=null;dailyChallengeActive=false;cancelPendingAttemptTimers();shotTaken=false;shotResolving=false;if(mode!=="headtohead"&&mode!=="vsattack"&&!rewardClaimedThisGame)claimGameReward(score,activeRewardEventCompleted);trainingActive=false;match.active=false;cancelAnimationFrame(animationFrame);$("matchHud").classList.add("hidden");$("matchControls").classList.add("hidden");$("matchCameraControls").classList.add("hidden");resetJoystick();window.ApexMatch3D?.pause?.();$("gameScreen").classList.add("hidden");$("homeScreen").classList.toggle("hidden",returnToTraining);$("trainingGroundScreen")?.classList.toggle("hidden",!returnToTraining);ballAnim=null;cancelAnimationFrame(animationFrame);if(!returnToTraining)renderLocalRankPanel();window.scrollTo({top:0,behavior:"auto"})});
   $("shootBtn").addEventListener("click",()=>{if(mode==="goalkeeping"||mode==="survival")dive();else shoot()});$("nextBtn").addEventListener("click",nextAttempt);
   $("virtualMainAction")?.addEventListener("click",()=>{if(shotResolving)return;if(shotTaken)nextAttempt();else if(mode==="goalkeeping"||mode==="survival")dive();else shoot();});
   document.querySelectorAll("[data-virtual-dive]").forEach(b=>b.addEventListener("click",()=>{keeperDive=b.dataset.virtualDive;document.querySelectorAll("[data-virtual-dive]").forEach(x=>x.classList.toggle("selected",x===b));$("feedback").textContent="Dive selected: "+keeperDive.toUpperCase()+". Tap DIVE / SAVE."; }));

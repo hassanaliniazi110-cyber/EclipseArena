@@ -14,12 +14,12 @@
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="Apex Strikers — Ultimate Football Game">
   <meta name="twitter:description" content="A football game with penalty shootouts, free kicks, long shots, and goalkeeping challenges.">
-  <link rel="stylesheet" href="style.css?v=apex-heavy-check-20261127-v1">
+  <link rel="stylesheet" href="style.css?v=apex-training-ranked-20261205-v1">
   <link rel="stylesheet" href="fought-knight.css?v=apex-heavy-check-20261112-v2">
   <script src="config.js?v=20261127"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js" defer></script>
   <script src="match-3d.js?v=apex-heavy-check-20261127-v1" defer></script>
-  <script src="script.js?v=apex-heavy-check-20261127-v1" defer></script>
+  <script src="script.js?v=apex-training-ranked-20261205-v1" defer></script>
 </head>
 <body>
   <div class="intro-splash apex-launch-intro" role="status" aria-label="Entering Apex Strikers">
@@ -107,8 +107,24 @@
           </div>
         </div>
 
+        <section class="ranked-ladder-panel" aria-labelledby="localRankHeading">
+          <div class="ranked-ladder-copy">
+            <p class="eyebrow">YOUR COMPETITIVE JOURNEY</p>
+            <h2 id="localRankHeading">DIVISION <em>H2H</em></h2>
+            <p>Climb the Apex ladder against AI opponents that get tougher as your rating rises. This division is saved on this device.</p>
+            <small>LOCAL RANKED MODE · NOT A GLOBAL ONLINE RANK</small>
+          </div>
+          <div class="ranked-ladder-stats">
+            <span class="ranked-ladder-label">CURRENT DIVISION</span>
+            <strong id="localRankDivision">BRONZE III</strong>
+            <span id="localRankPoints" class="ranked-points">0 RATING POINTS</span>
+            <span id="localRankRecord" class="ranked-record">0 W · 0 D · 0 L</span>
+            <button type="button" class="primary-btn" data-mode="headtohead" data-challenge="ranked">PLAY DIVISION H2H <span>↗</span></button>
+          </div>
+        </section>
+
         <section class="mode-section">
-          <div class="section-heading"><div><p class="eyebrow">CHOOSE YOUR CHALLENGE</p><h2>Pick your <em>mode.</em></h2></div><span class="section-count">11 MODES + YOUTUBE + TEAM LAYOUT</span></div>
+          <div class="section-heading"><div><p class="eyebrow">CHOOSE YOUR CHALLENGE</p><h2>Pick your <em>mode.</em></h2></div><span class="section-count">11 MODES + TRAINING + YOUTUBE + TEAM LAYOUT</span></div>
           <div class="mode-grid">
             <button class="mode-card penalty" data-mode="penalty"><span class="mode-number">01</span><span class="mode-icon">◎</span><span class="mode-title">PENALTY</span><span class="mode-desc">Stay cool. Find the corner.</span><span class="mode-arrow">↗</span></button>
             <button class="mode-card freekick" data-mode="freekick"><span class="mode-number">02</span><span class="mode-icon">⌁</span><span class="mode-title">FREE KICK</span><span class="mode-desc">Bend it around the wall.</span><span class="mode-arrow">↗</span></button>
@@ -123,6 +139,7 @@
             <button class="mode-card goalie survival-mode" data-mode="survival"><span class="mode-number">08</span><span class="mode-icon">🧤</span><span class="mode-title">SURVIVAL SAVES</span><span class="mode-desc">Choose your dive and keep saving.</span><span class="mode-arrow">↗</span></button>
             <button class="mode-card youtube-area" type="button" data-open-youtube><span class="mode-number">12</span><span class="mode-icon">▶</span><span class="mode-title">YOUTUBE AREA</span><span class="mode-desc">Search channels and watch videos.</span><span class="mode-arrow">↗</span></button>
             <button class="mode-card team-layout-mode" type="button" data-open-team-layout><span class="mode-number">13</span><span class="mode-icon">🧩</span><span class="mode-title">TEAM LAYOUT</span><span class="mode-desc">Pick your players, goalkeeper, formation and kits.</span><span class="mode-arrow">↗</span></button>
+            <button class="mode-card training-ground-mode" type="button" data-open-training><span class="mode-number">14</span><span class="mode-icon">🎯</span><span class="mode-title">TRAINING GROUND</span><span class="mode-desc">Practise every skill. No gems, XP or record changes.</span><span class="mode-arrow">↗</span></button>
           </div>
         </section>
 
@@ -136,6 +153,24 @@
           </div>
           <div class="setup-row"><span id="difficultyHeading">DIFFICULTY</span><div id="difficultyGroup" class="difficulty-group" role="group" aria-labelledby="difficultyHeading"><button type="button" data-difficulty="Rookie" aria-pressed="false">ROOKIE</button><button type="button" class="selected" data-difficulty="Pro" aria-pressed="true">PRO</button><button type="button" data-difficulty="Legend" aria-pressed="false">LEGEND</button></div></div>
         </section>
+      </section>
+
+      <section id="trainingGroundScreen" class="screen training-ground-screen hidden">
+        <div class="game-header training-ground-header">
+          <button id="trainingGroundBackBtn" class="back-btn" type="button">← HOME</button>
+          <div><p class="eyebrow">APEX STRIKERS · PRACTICE CENTRE</p><h2>TRAINING <em>GROUND</em></h2></div>
+          <span class="training-ground-badge">NO REWARDS · NO PRESSURE</span>
+        </div>
+        <p class="training-ground-intro">Build your skills before taking them into a real match. Training results never add gems, XP, wins, achievements or ranked points.</p>
+        <div class="training-drill-grid">
+          <button class="training-drill-card" type="button" data-training-mode="penalty"><span>01 · FINISHING</span><strong>Penalty Practice</strong><small>Work on placement, power and corners.</small><b>START DRILL ↗</b></button>
+          <button class="training-drill-card" type="button" data-training-mode="freekick"><span>02 · TECHNIQUE</span><strong>Free-kick Practice</strong><small>Learn to bend the ball around the wall.</small><b>START DRILL ↗</b></button>
+          <button class="training-drill-card" type="button" data-training-mode="longshot"><span>03 · POWER</span><strong>Long-shot Practice</strong><small>Try different shot angles and power levels.</small><b>START DRILL ↗</b></button>
+          <button class="training-drill-card" type="button" data-training-mode="goalkeeping"><span>04 · REACTIONS</span><strong>Goalkeeper Training</strong><small>Read the shot and choose your dive.</small><b>START DRILL ↗</b></button>
+          <button class="training-drill-card" type="button" data-training-mode="survival"><span>05 · CONSISTENCY</span><strong>Survival Saves</strong><small>Practise reading a run of incoming shots.</small><b>START DRILL ↗</b></button>
+          <button class="training-drill-card" type="button" data-training-mode="headtohead"><span>06 · MATCH PLAY</span><strong>Full Match Practice</strong><small>Play a full H2H match against the AI.</small><b>START MATCH ↗</b></button>
+        </div>
+        <p class="training-ground-note">Practice mode is separate from your Career, events and Division H2H.</p>
       </section>
 
       <section id="gameScreen" class="screen game-screen hidden">
@@ -360,6 +395,8 @@
             </select></label>
             <p class="team-layout-formula-note">Only active Level 5 badges count here. Each adds +1 Team OVR, up to three.</p>
             <div class="team-layout-rating"><span>TEAM OVERALL</span><strong id="teamLayoutOvr">-- OVR</strong></div>
+            <div class="team-layout-chemistry"><span>FORMATION CHEMISTRY</span><strong id="teamLayoutChemistry">--%</strong></div>
+            <p class="team-layout-formula-note">Chemistry measures how well player roles fit the selected formation. It gives a small boost to teammate movement and pressing, but does not change Team OVR.</p>
             <p id="teamLayoutOvrBreakdown" class="team-layout-ovr-breakdown">Base average + rank average + badges</p>
             <button id="saveTeamLayoutBtn" class="primary-btn team-layout-save" type="button">SAVE TEAM LAYOUT ✓</button>
             <p id="teamLayoutStatus" class="team-layout-status" role="status">Choose your players and save your lineup.</p>
@@ -367,7 +404,7 @@
         </div>
       </section>
     </main>
-\n    <footer><span>© APEX STRIKERS</span><span>PLAY FAIR. PLAY BOLD.</span><button id="resetBtn">RESET GAME ↻</button></footer>
+    <footer><span>© APEX STRIKERS</span><span>PLAY FAIR. PLAY BOLD.</span><button id="resetBtn">RESET GAME ↻</button></footer>
     <section id="apexPhotoCredits" class="apex-photo-credits-footer" aria-labelledby="apexPhotoCreditsHeading"><h3 id="apexPhotoCreditsHeading">PLAYER PHOTO CREDITS</h3><p>Photographers, original image sources, and licences for the real footballer photos used in Apex Strikers.</p><div id="apexPhotoCreditsList"><p>Photo credits will appear here as verified player photos load.</p></div><p class="apex-photo-credit-source-note">Some photos are sourced from Wikimedia Commons, including the photo catalogue published by <a href="https://geofootballguessr.com/image-credits" target="_blank" rel="noopener noreferrer">GeoFootball Guessr</a>. Each image keeps its own source and licence details.</p></section>
   </div>
   <div id="toast" class="toast" role="status"></div>

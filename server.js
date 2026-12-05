@@ -96,7 +96,8 @@ function saveData() {
     profile: p.profile, friends: [...p.friends], gems: p.gems,
     ownedCards: p.ownedCards, cardLevels: p.cardLevels, draftVouchers: p.draftVouchers,
     activeDraft: p.activeDraft, rewardDay: p.rewardDay, rewardGemsToday: p.rewardGemsToday,
-    lastGameClaimAt: p.lastGameClaimAt, eventClaims: p.eventClaims, draftPity: p.draftPity
+    baseRewardGemsToday: p.baseRewardGemsToday, lastGameClaimAt: p.lastGameClaimAt,
+    eventClaims: p.eventClaims, draftPity: p.draftPity
   }));
   const temp = DATA_FILE + ".tmp";
   // Keep the last valid snapshot before replacing the active file.
@@ -229,6 +230,7 @@ function loadData() {
       activeDraft: p.activeDraft && typeof p.activeDraft === "object" ? p.activeDraft : null,
       rewardDay: String(p.rewardDay || ""),
       rewardGemsToday: Math.max(0, Number(p.rewardGemsToday) || 0),
+      baseRewardGemsToday: Math.max(0, Number(p.baseRewardGemsToday) || 0),
       lastGameClaimAt: Math.max(0, Number(p.lastGameClaimAt) || 0),
       eventClaims: p.eventClaims && typeof p.eventClaims === "object" ? p.eventClaims : {},
       draftPity: p.draftPity && typeof p.draftPity === "object" ? p.draftPity : {},
@@ -623,10 +625,67 @@ function auth(req, res, next) {
 function serverOverallFromXp(xp) {
   return Math.min(99, 92 + Math.floor(Math.max(0, Number(xp) || 0) / 500));
 }
+const MAX_DISPLAY_NAME_LENGTH = 24;
+function normalizeDisplayName(value) {
+  return cleanText(value || "Eclipse Player", 96)
+    .normalize("NFKC")
+    .replace(/\s+/gu, " ")
+    .trim()
+    .slice(0, MAX_DISPLAY_NAME_LENGTH) || "Eclipse Player";
+}
+function displayNameKey(value) {
+  return normalizeDisplayName(value).toLocaleLowerCase("en-US");
+}
+function findDisplayNameOwner(name, exceptPlayerId = "") {
+  const key = displayNameKey(name);
+  for (const player of players.values()) {
+    if (player.id !== exceptPlayerId && displayNameKey(player.profile?.name) === key) return player;
+  }
+  return null;
+}
+function uniqueDisplayNameFromSet(baseName, usedKeys) {
+  const base = normalizeDisplayName(baseName);
+  if (!usedKeys.has(displayNameKey(base))) return base;
+  for (let suffix = 2; suffix < 1000000; suffix++) {
+    const tail = " (" + suffix + ")";
+    const candidate = base.slice(0, MAX_DISPLAY_NAME_LENGTH - tail.length).trimEnd() + tail;
+    if (!usedKeys.has(displayNameKey(candidate))) return candidate;
+  }
+  throw new Error("Could not generate a unique player name.");
+}
+function makeFreshPlayerName() {
+  const used = new Set([...players.values()].map(player => displayNameKey(player.profile?.name)));
+  let candidate = "Apex Player";
+  if (used.has(displayNameKey(candidate))) {
+    let suffix = 2;
+    do { candidate = "Apex Player " + suffix++; } while (used.has(displayNameKey(candidate)));
+  }
+  return candidate;
+}
+function repairExistingDisplayNames() {
+  const used = new Set();
+  let changed = 0;
+  const ordered = [...players.values()].sort((a, b) =>
+    String(a.createdAt || "").localeCompare(String(b.createdAt || "")) || a.id.localeCompare(b.id)
+  );
+  for (const player of ordered) {
+    const original = normalizeDisplayName(player.profile?.name);
+    const unique = uniqueDisplayNameFromSet(original, used);
+    if (unique !== player.profile.name) {
+      player.profile.name = unique;
+      changed++;
+    }
+    used.add(displayNameKey(unique));
+  }
+  if (changed) {
+    saveData();
+    console.log("[names] Renamed " + changed + " existing duplicate player name(s).");
+  }
+}
 function normalizeProfile(input = {}) {
   const n = v => Number.isFinite(Number(v)) ? Math.max(0, Math.min(10000000, Math.floor(Number(v))) ) : 0;
   return {
-    name: cleanText(input.name || "Eclipse Player", 24) || "Eclipse Player",
+    name: normalizeDisplayName(input.name),
     xp: n(input.xp), goals: n(input.goals), saves: n(input.saves), wins: n(input.wins), best: n(input.best),
     player: cleanText(input.player, 40), goalkeeper: cleanText(input.goalkeeper, 40),
     ovr: Math.max(0, Math.min(999, n(input.ovr)))
@@ -653,14 +712,26 @@ app.post("/api/register", registerLimiter, (req, res) => {
   const existingId = bearerPlayerId || deviceMatch?.id;
   if (existingId && players.has(existingId)) {
     const existing = players.get(existingId);
-    existing.profile = { ...existing.profile, name: profile.name, player: profile.player, goalkeeper: profile.goalkeeper };
+    const nameOwner = findDisplayNameOwner(profile.name, existing.id);
+    const nameConflict = Boolean(nameOwner);
+    // Account recovery must still work when an old browser has a duplicate
+    // nickname cached. Keep the server's repaired name and return it to the client.
+    existing.profile = {
+      ...existing.profile,
+      ...(!nameConflict ? { name: profile.name } : {}),
+      player: profile.player,
+      goalkeeper: profile.goalkeeper
+    };
     existing.profile.ovr = serverOverallFromXp(existing.profile.xp);
     if (deviceKeyHash && (!existing.deviceKeyHash || existing.deviceKeyHash === deviceKeyHash)) existing.deviceKeyHash = deviceKeyHash;
     // A still-valid bearer token is already the active session. Keep it stable so
     // overlapping startup/store requests cannot invalidate one another.
     if (bearerPlayerId && existing.tokenHash === hashToken(bearer[1])) {
       saveData();
-      return res.json({ playerId: existing.id, token: bearer[1], status: existing.approvalStatus || "approved" });
+      return res.json({
+        playerId: existing.id, token: bearer[1], name: existing.profile.name,
+        nameConflict, status: existing.approvalStatus || "approved"
+      });
     }
     // A device key is a one-time recovery credential. Replace it after use so a
     // copied old key cannot be replayed for future account recovery.
@@ -695,21 +766,29 @@ app.post("/api/register", registerLimiter, (req, res) => {
     return res.json({
       playerId: existing.id,
       token: rotatedToken,
+      name: existing.profile.name,
+      nameConflict,
       ...(replacementDeviceKey ? { deviceKey: replacementDeviceKey } : {}),
       status: existing.approvalStatus || "approved"
     });
   }
   if (players.size >= MAX_PLAYERS) return res.status(503).json({ error: "The server is full. Please try again later." });
+  let newName = profile.name;
+  if (findDisplayNameOwner(newName)) {
+    // Replace the generic first-run placeholder with a distinct starter name.
+    if (displayNameKey(newName) === displayNameKey("Eclipse Player")) newName = makeFreshPlayerName();
+    else return res.status(409).json({ error: "That player name is already taken. Choose a different name.", code: "NAME_TAKEN" });
+  }
   let id;
   do { id = "EA-" + crypto.randomBytes(3).toString("hex").toUpperCase() + "-" + crypto.randomBytes(3).toString("hex").toUpperCase(); } while (players.has(id));
   const token = crypto.randomBytes(32).toString("hex");
-  const safeNewProfile = normalizeProfile({ name: profile.name, player: profile.player, goalkeeper: profile.goalkeeper, ovr: 92 });
+  const safeNewProfile = normalizeProfile({ name: newName, player: profile.player, goalkeeper: profile.goalkeeper, ovr: 92 });
   safeNewProfile.ovr = serverOverallFromXp(safeNewProfile.xp);
-  const player = { id, tokenHash: hashToken(token), deviceKeyHash, revokedDeviceKeyHashes: [], approvalStatus: "approved", createdAt: new Date().toISOString(), profile: safeNewProfile, friends: new Set(), gems: 250, draftVouchers: 0, activeDraft: null, ownedCards: ['arham'], cardLevels: { arham: 0 }, rewardDay: '', rewardGemsToday: 0, lastGameClaimAt: 0, eventClaims: {}, gameSession: null };
+  const player = { id, tokenHash: hashToken(token), deviceKeyHash, revokedDeviceKeyHashes: [], approvalStatus: "approved", createdAt: new Date().toISOString(), profile: safeNewProfile, friends: new Set(), gems: 250, draftVouchers: 0, activeDraft: null, ownedCards: ['arham'], cardLevels: { arham: 0 }, rewardDay: '', rewardGemsToday: 0, baseRewardGemsToday: 0, lastGameClaimAt: 0, eventClaims: {}, gameSession: null };
   players.set(id, player);
   tokenToPlayer.set(player.tokenHash, id);
   saveData();
-  res.status(201).json({ playerId: id, token, status: "approved" });
+  res.status(201).json({ playerId: id, token, name: safeNewProfile.name, nameConflict: false, status: "approved" });
 });
 app.put("/api/profile", auth, profileLimiter, (req, res) => {
   const rawProfile = req.body?.profile && typeof req.body.profile === "object" ? req.body.profile : {};
@@ -726,6 +805,14 @@ app.put("/api/profile", auth, profileLimiter, (req, res) => {
     auditEvent(req.player.id, "blocked_profile_stat_edit");
   }
 
+  const nameOwner = findDisplayNameOwner(incoming.name, req.player.id);
+  if (nameOwner) {
+    return res.status(409).json({
+      error: "That player name is already taken. Choose a different name.",
+      code: "NAME_TAKEN"
+    });
+  }
+
   // Only allow ordinary profile choices to be changed by the player.
   req.player.profile = {
     ...req.player.profile,
@@ -735,14 +822,14 @@ app.put("/api/profile", auth, profileLimiter, (req, res) => {
   };
   saveData();
   res.set("Cache-Control", "no-store");
-  res.json({ profile: publicProfile(req.player) });
+  res.json({ profile: publicProfile(req.player), nameAvailable: true });
 });
 app.get("/api/friends", auth, (req, res) => {
   const friends = [...req.player.friends].map(id => players.get(id)).filter(Boolean).map(publicProfile);
   res.json({ friends });
 });
 app.get("/api/players/search", auth, (req, res) => {
-  const query = cleanText(req.query?.q || "", 24).toLocaleLowerCase();
+  const query = cleanText(req.query?.q || "", 24).normalize("NFKC").replace(/\s+/gu, " ").toLocaleLowerCase("en-US");
   if (query.length < 2) return res.status(400).json({ error: "Enter at least 2 letters to search." });
   const matches = [...players.values()]
     .filter(p => p.id !== req.player.id && p.profile.name.toLocaleLowerCase().includes(query))
@@ -753,10 +840,10 @@ app.get("/api/players/search", auth, (req, res) => {
 });
 app.post("/api/friends", auth,friendLimiter, (req, res) => {
   const requestedId = cleanText(req.body?.friendId, 24).toUpperCase();
-  const requestedName = cleanText(req.body?.friendName, 24).toLocaleLowerCase();
+  const requestedName = displayNameKey(req.body?.friendName);
   let friend = requestedId ? players.get(requestedId) : null;
   if (!friend && requestedName) {
-    const matches = [...players.values()].filter(p => p.id !== req.player.id && p.profile.name.toLocaleLowerCase() === requestedName);
+    const matches = [...players.values()].filter(p => p.id !== req.player.id && displayNameKey(p.profile.name) === requestedName);
     if (matches.length > 1) return res.status(409).json({ error: "More than one player has that name. Search and choose their player ID.", matches: matches.slice(0, 10).map(publicProfile) });
     friend = matches[0] || null;
   }
@@ -1110,17 +1197,21 @@ app.post("/api/games/start",auth,gameLimiter,(req,res)=>{
   res.set("Cache-Control","no-store");
   res.json({sessionId:req.player.gameSession.id});
 });
+const BASE_GAME_DAILY_GEM_LIMIT=200;
 app.post("/api/games/complete",auth,gameLimiter,(req,res)=>{
   const session=req.player.gameSession;
   if(!session||req.body?.sessionId!==session.id)return res.status(409).json({error:"No active game reward session."});
   const elapsed=Date.now()-session.startedAt;
-  if(elapsed<5000||elapsed>1800000){req.player.gameSession=null;return res.status(400).json({error:"Play for at least 5 seconds before claiming a reward."});}
+  if(elapsed<20000||elapsed>1800000){req.player.gameSession=null;return res.status(400).json({error:"Play for at least 20 seconds before claiming a reward."});}
   const today=new Date().toISOString().slice(0,10);
-  if(req.player.rewardDay!==today){req.player.rewardDay=today;req.player.rewardGemsToday=0;}
+  if(req.player.rewardDay!==today){req.player.rewardDay=today;req.player.rewardGemsToday=0;req.player.baseRewardGemsToday=0;}
+  req.player.baseRewardGemsToday=Math.max(0,Number(req.player.baseRewardGemsToday)||0);
   if(Date.now()-req.player.lastGameClaimAt<5000){req.player.gameSession=null;saveData();return res.status(429).json({error:"Start the next game and finish it before claiming more gems."});}
   // Never trust a score submitted by the browser for currency. Base rewards
   // use server-measured session time so edited requests cannot mint extra gems.
-  let reward=Math.min(50,15+Math.floor(elapsed/60000)*5),eventReward=0,eventXp=0,eventId="",eventCard=null;
+  const proposedBaseReward=Math.min(50,15+Math.floor(elapsed/60000)*5);
+  const baseReward=Math.min(proposedBaseReward,Math.max(0,BASE_GAME_DAILY_GEM_LIMIT-req.player.baseRewardGemsToday));
+  let reward=baseReward,eventReward=0,eventXp=0,eventId="",eventCard=null;
   const eventMatchesSessionMode=(session.eventId==="game-changers"||session.eventId==="apex-ascension")?session.mode==="vsattack":session.eventId==="neon-derby"?session.mode==="crossbar":session.eventId==="last-line"?session.mode==="goalkeeping":false;
   // Event payout requires the event's completion condition, reported by the
   // client. This blocks ordinary failed/back-button claims, but is not anti-cheat:
@@ -1153,10 +1244,11 @@ app.post("/api/games/complete",auth,gameLimiter,(req,res)=>{
   req.player.gems+=reward;syncAdminGemWallet(req.player);
   req.player.profile.xp=Math.min(10000000,req.player.profile.xp+20+eventXp);
   req.player.profile.ovr=serverOverallFromXp(req.player.profile.xp);
+  req.player.baseRewardGemsToday+=baseReward;
   req.player.rewardGemsToday+=reward;req.player.lastGameClaimAt=Date.now();req.player.gameSession=null;
   saveData();auditEvent(req.player.id,"game_reward_claimed",String(reward));
   if(eventCard)auditEvent(req.player.id,"game_changers_player_awarded",eventCard.id);
-  res.json({gems:syncAdminGemWallet(req.player),unlimitedGems:youtubeAdminPlayers.has(req.player.id),reward,eventReward,eventXp,eventId,eventCard,ownedCards:req.player.ownedCards,cardLevels:req.player.cardLevels,dailyEarned:req.player.rewardGemsToday,dailyLimit:null});
+  res.json({gems:syncAdminGemWallet(req.player),unlimitedGems:youtubeAdminPlayers.has(req.player.id),reward,baseReward,eventReward,eventXp,eventId,eventCard,ownedCards:req.player.ownedCards,cardLevels:req.player.cardLevels,dailyEarned:req.player.rewardGemsToday,baseDailyEarned:req.player.baseRewardGemsToday,dailyLimit:BASE_GAME_DAILY_GEM_LIMIT});
 });
 app.get("/api/leaderboard", auth, (req, res) => {
   const requested=Math.floor(Number(req.query.limit)||1000);
@@ -1181,7 +1273,18 @@ app.get("/api/leaderboard", auth, (req, res) => {
   for (const legacy of LEGACY_LEADERBOARD_PLAYERS) {
     if (!boardById.has(legacy.id)) boardById.set(legacy.id, { ...legacy, online: false });
   }
-  const board = [...boardById.values()]
+  // Keep authenticated player names intact. Give display-only legacy rows a
+  // numbered suffix when their historic names collide with a live account or
+  // with another legacy row, so the public leaderboard never repeats a name.
+  const boardRows = [...boardById.values()];
+  const liveRows = boardRows.filter(player => players.has(player.id));
+  const legacyRows = boardRows.filter(player => !players.has(player.id));
+  const usedNameKeys = new Set();
+  for (const row of [...liveRows, ...legacyRows]) {
+    row.name = uniqueDisplayNameFromSet(row.name || "Apex Player", usedNameKeys);
+    usedNameKeys.add(displayNameKey(row.name));
+  }
+  const board = boardRows
     .sort((a, b) => b.wins - a.wins || b.xp - a.xp || b.goals - a.goals || a.name.localeCompare(b.name))
     .slice(0, limit)
     .map((p, index) => ({ rank: index + 1, ...p }));
@@ -1373,6 +1476,7 @@ io.on("connection", socket => {
   });
 });
 loadData();
+repairExistingDisplayNames();
 loadYoutubeAccess();
 server.headersTimeout = 15000;
 server.requestTimeout = 30000;
