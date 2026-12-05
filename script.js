@@ -1714,15 +1714,16 @@ const goalkeepers = [
       const data=await api("/api/games/complete",{method:"POST",body:JSON.stringify({sessionId,score:safeScore,eventCompleted:Boolean(eventCompleted)})});
       activeRewardSessionId=null;activeRewardSessionPromise=null;
       updateTopGemBalance(data.gems,data.unlimitedGems);
+      const dailyBaseText=Number.isFinite(Number(data.baseDailyEarned))&&Number.isFinite(Number(data.dailyLimit))?" · BASE DAILY "+Number(data.baseDailyEarned).toLocaleString()+"/"+Number(data.dailyLimit).toLocaleString():"";
       const storeBalance=$("apexGemCount");if(storeBalance)storeBalance.textContent=data.unlimitedGems?"∞ GEMS · ADMIN WALLET":"◇ "+Number(data.gems).toLocaleString()+" GEMS";
       if(data.eventXp){career.xp+=data.eventXp;career.unlockXP=(career.unlockXP||0)+data.eventXp;saveCareer();api("/api/profile",{method:"PUT",body:JSON.stringify({profile:onlineProfile()})}).catch(()=>{});}
       if(data.eventCard){
         syncOwnedCardsToRoster(data.ownedCards,[data.eventCard],data.cardLevels);
         renderCareerHub();
-        toast((data.eventId==="apex-ascension"?"APEX ASCENSION SIGNED · ":"GAME CHANGERS SIGNED · ")+data.eventCard.name+" · "+data.eventCard.ovr+" OVR");
+        toast((data.eventId==="apex-ascension"?"APEX ASCENSION SIGNED · ":"GAME CHANGERS SIGNED · ")+data.eventCard.name+" · "+data.eventCard.ovr+" OVR"+dailyBaseText);
       }else{
         renderCareerHub();
-        toast("+"+data.reward+" GEMS EARNED · "+data.gems+" TOTAL");
+        toast("+"+data.reward+" GEMS EARNED"+dailyBaseText+" · "+data.gems+" TOTAL");
       }
       return data;
     }catch(error){
@@ -2048,7 +2049,7 @@ const goalkeepers = [
     const tick=(now)=>{
       if(!match.active||match.finished)return;
       const dt=Math.min(.05,(now-match.lastTick)/1000);match.lastTick=now;
-      if(match.hasBall)matchStats.playerPossessionSeconds+=dt;
+      if(match.hasBall||match.passUntil>now)matchStats.playerPossessionSeconds+=dt;
       else if(match.rivalHasBall)matchStats.rivalPossessionSeconds+=dt;
       if(onlineCfg.onlineMatch&&onlineCfg.matchStartAt)match.clock=Math.min(90,Math.max(0,(Date.now()-onlineCfg.matchStartAt)/1000));else match.clock+=dt;
       if(h2hChallenge==="golden"&&(match.playerGoals>0||match.rivalGoals>0)){match.clock=90;endFullMatch();return;}
@@ -2240,7 +2241,8 @@ const goalkeepers = [
     }else if(action==="tackle"){
       const now=performance.now();
       if(now-match.lastTackleAt<650){$("feedback").textContent="TACKLE RECHARGING…";return;}
-      match.lastTackleAt=now;matchStats.tacklesAttempted++;
+      match.lastTackleAt=now;
+      if(!match.hasBall&&match.rivalHasBall)matchStats.tacklesAttempted++;
       const targets=[match.rival,...match.rivalTeammates].filter(Boolean);
       const nearest=match.rivalHasBall?match.rival:targets.reduce((best,actor)=>matchDistance(match.ball,actor)<matchDistance(match.ball,best)?actor:best,targets[0]||match.rival);
       const tackleDistance=nearest?matchDistance(match.player,nearest):Infinity;
