@@ -764,6 +764,7 @@ app.post("/api/friends", auth,friendLimiter, (req, res) => {
   if (friend.id === req.player.id) return res.status(400).json({ error: "You cannot add yourself." });
   if (req.player.friends.has(friend.id)) return res.status(409).json({ error: "That player is already your friend." });
   if (req.player.friends.size >= 100) return res.status(429).json({ error: "Friend limit reached." });
+  if (friend.friends.size >= 100) return res.status(409).json({ error: "That player has reached their 100-friend limit." });
   req.player.friends.add(friend.id);
   friend.friends.add(req.player.id);
   saveData();
@@ -1103,6 +1104,8 @@ app.post("/api/games/start",auth,gameLimiter,(req,res)=>{
   const mode=cleanText(req.body?.mode,24),eventId=cleanText(req.body?.eventId,32);
   if(!allowedModes.has(mode))return res.status(400).json({error:"Invalid game mode."});
   if(!allowedEvents.has(eventId))return res.status(400).json({error:"Invalid event."});
+  const eventMode={"game-changers":"vsattack","apex-ascension":"vsattack","neon-derby":"crossbar","last-line":"goalkeeping"};
+  if(eventId&&eventMode[eventId]!==mode)return res.status(400).json({error:"That event cannot be started in this game mode."});
   req.player.gameSession={id:crypto.randomBytes(32).toString("hex"),startedAt:Date.now(),mode,eventId};
   res.set("Cache-Control","no-store");
   res.json({sessionId:req.player.gameSession.id});
@@ -1118,7 +1121,11 @@ app.post("/api/games/complete",auth,gameLimiter,(req,res)=>{
   // Never trust a score submitted by the browser for currency. Base rewards
   // use server-measured session time so edited requests cannot mint extra gems.
   let reward=Math.min(50,15+Math.floor(elapsed/60000)*5),eventReward=0,eventXp=0,eventId="",eventCard=null;
-  const eventKey=["game-changers","neon-derby","last-line","apex-ascension"].includes(session.eventId)?session.eventId:"";
+  const eventMatchesSessionMode=(session.eventId==="game-changers"||session.eventId==="apex-ascension")?session.mode==="vsattack":session.eventId==="neon-derby"?session.mode==="crossbar":session.eventId==="last-line"?session.mode==="goalkeeping":false;
+  // Event payout requires the event's completion condition, reported by the
+  // client. This blocks ordinary failed/back-button claims, but is not anti-cheat:
+  // a modified client can forge the flag until matches are verified on-server.
+  const eventKey=req.body?.eventCompleted===true&&eventMatchesSessionMode&&["game-changers","neon-derby","last-line","apex-ascension"].includes(session.eventId)?session.eventId:"";
   if(eventKey){
     const period=eventKey==="game-changers"?"week-"+Math.floor(Date.now()/604800000):today;
     req.player.eventClaims=req.player.eventClaims||{};
@@ -1215,6 +1222,11 @@ const io = new Server(server, {
   connectTimeout: 10000
 });
 const socketHandshakeWindows = new Map();
+function clearMatchRoom(roomId){
+  for(const roomSocket of io.sockets.sockets.values()){
+    if(roomSocket.rooms.has(roomId))roomSocket.leave(roomId);
+  }
+}
 io.use((socket, next) => {
   // Socket.IO CORS does not protect WebSocket upgrades by itself.
   const origin = socket.handshake.headers.origin;
@@ -1264,6 +1276,8 @@ io.on("connection", socket => {
       invites.delete(roomId);
       return socket.emit("match:error", { message: "The inviting player is no longer online" });
     }
+    const playerAlreadyInMatch=[...activeMatches.values()].some(active=>active.players.has(id)||active.players.has(invite.from));
+    if(playerAlreadyInMatch){invites.delete(roomId);return socket.emit("match:error",{message:"One of the players is already in another match."});}
     socket.join(roomId);
     inviterSockets.forEach(s => s.join(roomId));
     const match = { players: new Set([invite.from, invite.to]), createdAt: Date.now(), startAt: Date.now(), states: new Map(), lastGoalAt: new Map(), timer: null };
@@ -1276,7 +1290,18 @@ io.on("connection", socket => {
       const results = ids.map(playerId => ({ playerId, goals: match.states.get(playerId)?.goals || 0 }));
       activeMatches.delete(roomId);
       io.to(roomId).emit("match:finished", { roomId, finishedAt: Date.now(), players: results });
+      clearMatchRoom(roomId);
     }, 90000);
+  });
+  socket.on("match:leave", payload => {
+    if (!socketWithinLimit(socket, "match:leave", 10, 10000)) return;
+    const roomId = cleanText(payload?.roomId, 32);
+    const match = activeMatches.get(roomId);
+    if (!match || !match.players.has(id) || !socket.rooms.has(roomId)) return;
+    clearTimeout(match.timer);
+    activeMatches.delete(roomId);
+    io.to(roomId).emit("match:ended", { message: "A player left the match" });
+    clearMatchRoom(roomId);
   });
   socket.on("match:decline", payload => {
     if (!socketWithinLimit(socket, "match:decline", 8, 10000)) return;
@@ -1338,6 +1363,7 @@ io.on("connection", socket => {
           clearTimeout(match.timer);
           activeMatches.delete(roomId);
           io.to(roomId).emit("match:ended", { message: "A player disconnected" });
+          clearMatchRoom(roomId);
         }
       }
       for (const friendId of players.get(id)?.friends || []) {

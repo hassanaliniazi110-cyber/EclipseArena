@@ -32,7 +32,7 @@ The backend URL itself is public configuration, not a password. Never put tokens
 Set `ALLOWED_ORIGINS` in Wispbyte's environment/startup settings to the exact website origin, for example `https://hassanaliniazi110-cyber.github.io` (origin only, no path).
 
 ## Important limitations
-This starter stores profiles and friends in memory, so data can be lost when the server restarts. It is not yet a persistent production database. A backend URL cannot be guessed automatically by a separate GitHub Pages site; it must be entered once in `config.js` after Wispbyte provides the actual public address.
+Player records, friend lists, wallets, owned cards, and active drafts are loaded into memory while the server runs and are also persisted to the configured `eclipse-data.json` file. This is file-based storage, not a managed production database. Data survives a restart only when the hosting provider preserves the configured data file and its backups; use a persistent writable path or managed database if the host can reset local files. A backend URL cannot be guessed automatically by a separate GitHub Pages site; it must be entered once in `config.js` after Wispbyte provides the actual public address.
 
 ## Security and player-data notes
 - Player profiles and friend lists are stored in `eclipse-data.json` on the backend host. The file is created automatically; back it up privately and do not commit it to the public repository.
@@ -71,10 +71,10 @@ This protects owner moderation/admin actions. It does not add email-and-password
 ### Other security and gameplay protections
 
 - The app applies a global API rate limit, registration/invite/profile limits, strict CORS, Helmet, small JSON request limits, audit logging, and limits on concurrent Socket.IO connections and state packets. These are application-level protections, not OS-level Fail2ban. Installing Fail2ban itself requires supported Linux host access and administrator privileges.
-- Gem packs use guaranteed, non-random player unlocks; duplicates increase card upgrade levels. Gems are earned through completed game sessions and have a daily cap. Packs do not accept real-money payments.
+- Draft vouchers are purchased with gems and use weighted random player picks; duplicate picks increase card upgrade levels. Game rewards are issued for server-timed sessions and have a five-second per-player claim cooldown. Daily gem earnings are tracked, but the current implementation does not enforce a daily gem cap. Because a claimable session only needs five seconds, players can farm base rewards by repeatedly starting short sessions; a daily cap or server-validated gameplay completion should be chosen before public competitive use. There is no real-money payment flow.
 - Featured event entry sends the selected event ID to the server. Event bonuses are only issued for the matching selected event, not simply for playing the same mode elsewhere.
 - Player portraits are real photos from Wikimedia Commons. Their photographer and licence credits are shown in the Apex Market. Each image remains subject to its individual licence and attribution terms.
-- Match rewards have server-side session timing, cooldowns, and daily caps, but this is not full anti-cheat: authoritative gameplay validation still requires server-simulated match actions.
+- Game rewards require an active server-issued session lasting at least five seconds and no more than 30 minutes, with a five-second cooldown between claims. Event bonuses follow each event's completion condition: Neon Derby requires a successful hit, Last Line requires a save, Game Changers requires a win, and Apex Ascension requires all five attacks to be completed. This blocks ordinary failed-attempt/back-button claims, but it is not cheat-proof: a modified client can forge its completion flag until match outcomes are simulated and verified by the server. Goals, saves, wins, and best-score leaderboard fields are protected from browser edits, but the backend does not yet calculate and update those statistics from authoritative match actions.
 
 After updating `server.js`, `script.js`, `index.html`, or `style.css`, redeploy the frontend and restart/redeploy the Wispbyte backend. GitHub commits do not automatically deploy the Wispbyte API.
 
@@ -83,8 +83,9 @@ After updating `server.js`, `script.js`, `index.html`, or `style.css`, redeploy 
 ## Apex Draft Room
 
 - The player market now sells **Apex Draft Vouchers** for 150 gems each.
-- One voucher opens a three-player shortlist. The player chooses one card to sign.
-- The server stores voucher balances and active drafts, checks that the selected card was actually offered, and upgrades duplicate picks.
+- One voucher starts one hidden player reveal. Confirming the reveal adds that player to the collection; duplicate picks increase that card's level.
+- **Open 10** consumes ten vouchers and awards ten independently selected players. It does not open a three-player choose-one shortlist.
+- The server stores voucher balances and active drafts, validates the selected card against the server-side reveal, and upgrades duplicate picks.
 - An active draft expires after five minutes. If a player leaves and returns before expiry, the same draft remains available.
 - Voucher purchases and draft picks are logged in the server audit trail.
 - Owner two-step verification uses the Base32 secret configured in the Wispbyte environment variable `APEX_ADMIN_2FA_SECRET`. Enter that same key manually into a TOTP authenticator app; Apex Strikers prompts for the current six-digit code during owner-only actions.
