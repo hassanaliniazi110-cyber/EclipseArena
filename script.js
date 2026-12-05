@@ -2860,9 +2860,47 @@ const goalkeepers = [
     const status=document.createElement("p");status.textContent="Play a single YouTube video to load its comments.";status.style.cssText="font-size:14px;opacity:.85";
     const list=document.createElement("div");list.id="apexYouTubeCommentList";
     const more=document.createElement("button");more.type="button";more.textContent="LOAD MORE COMMENTS";more.hidden=true;more.style.cssText="margin-top:12px;padding:10px 14px;border-radius:9px;border:1px solid #C7FF4A;background:#10150b;color:#C7FF4A;font-weight:700";
-    panel.append(heading,status,list,more);
+    const connectGoogle=document.createElement("button");connectGoogle.type="button";connectGoogle.textContent="CONNECT YOUTUBE WITH GOOGLE";connectGoogle.style.cssText="margin:12px 10px 12px 0;padding:10px 14px;border-radius:9px;border:1px solid #C7FF4A;background:#10150b;color:#C7FF4A;font-weight:700";
+    const commentForm=document.createElement("form");commentForm.style.cssText="display:grid;gap:10px;margin-top:12px";
+    const commentInput=document.createElement("textarea");commentInput.rows=3;commentInput.maxLength=10000;commentInput.placeholder="Write a YouTube comment…";commentInput.setAttribute("aria-label","YouTube comment");commentInput.style.cssText="width:100%;box-sizing:border-box;padding:12px;border:1px solid #34401c;border-radius:9px;background:#10150b;color:#f3f6ec;font:inherit;resize:vertical";
+    const postComment=document.createElement("button");postComment.type="submit";postComment.textContent="POST COMMENT";postComment.style.cssText="justify-self:start;padding:10px 14px;border-radius:9px;border:1px solid #C7FF4A;background:#C7FF4A;color:#10150b;font-weight:800";
+    commentForm.append(commentInput,postComment);
+    panel.append(heading,status,connectGoogle,list,more,commentForm);
     player.insertAdjacentElement("afterend",panel);
     let currentVideo="",nextPageToken="",loading=false;
+    const oauthResult=new URLSearchParams(location.search).get("youtubeOAuth");
+    if(oauthResult==="connected")status.textContent="Google/YouTube account connected. You can now post comments.";
+    else if(oauthResult==="cancelled")status.textContent="Google sign-in was cancelled.";
+    else if(oauthResult==="error")status.textContent="Google sign-in could not finish. Check the OAuth setup and try again.";
+    function syncYoutubeOAuthStatus(){
+      if(!onlineCfg.base||!onlineCfg.token)return;
+      api("/api/youtube/oauth/status").then(data=>{
+        connectGoogle.textContent=data.connected?"YOUTUBE ACCOUNT CONNECTED · CHANGE ACCOUNT":"CONNECT YOUTUBE WITH GOOGLE";
+        commentInput.disabled=!data.connected;
+        postComment.disabled=!data.connected;
+        if(data.connected&&oauthResult!=="connected")status.textContent="YouTube account connected. Post a comment below.";
+      }).catch(()=>{});
+    }
+    connectGoogle.addEventListener("click",async()=>{
+      if(!onlineCfg.base||!onlineCfg.token){status.textContent="Connect to your Apex Strikers account first.";return;}
+      connectGoogle.disabled=true;status.textContent="Opening Google authorization…";
+      try{const data=await api("/api/youtube/oauth/start",{method:"POST"});if(!data.authorizationUrl)throw new Error("Google authorization URL was not returned.");location.href=data.authorizationUrl;}
+      catch(error){status.textContent=error.message||"Could not start Google authorization.";connectGoogle.disabled=false;}
+    });
+    commentForm.addEventListener("submit",async event=>{
+      event.preventDefault();
+      const text=commentInput.value.trim();
+      if(!currentVideo){status.textContent="Open a single YouTube video before posting.";return;}
+      if(!text){status.textContent="Write a comment first.";return;}
+      postComment.disabled=true;status.textContent="Publishing your comment…";
+      try{
+        await api("/api/youtube/comments",{method:"POST",body:JSON.stringify({videoId:currentVideo,text})});
+        commentInput.value="";status.textContent="Comment published to YouTube.";
+        load(currentVideo);
+      }catch(error){status.textContent=error.message||"Could not publish the comment.";}
+      finally{postComment.disabled=false;}
+    });
+    syncYoutubeOAuthStatus();
     async function load(videoId,append=false){
       if(loading)return;
       if(!append){currentVideo=videoId;nextPageToken="";list.replaceChildren();more.hidden=true;status.textContent="Loading comments…";}

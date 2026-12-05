@@ -466,6 +466,73 @@ app.get("/health", auth, requireOwnerIdentity, adminLimiter, requireOwner, (req,
     owner2FAConfigured: true
   });
 });
+
+// Google OAuth is used only to link a player's YouTube account and publish comments with that user's consent.
+const YOUTUBE_OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
+const youtubeOAuthStates = new Map();
+const YOUTUBE_OAUTH_TOKEN_FILE = path.resolve(process.cwd(), process.env.YOUTUBE_OAUTH_TOKEN_FILE || path.join(__dirname, "youtube-oauth-tokens.json"));
+let youtubeOAuthTokens = {};
+function youtubeOAuthEncryptionKey() {
+  const raw = String(process.env.YOUTUBE_OAUTH_TOKEN_ENCRYPTION_KEY || "").trim();
+  return /^[a-f0-9]{64}$/i.test(raw) ? Buffer.from(raw, "hex") : null;
+}
+function encryptYoutubeRefreshToken(refreshToken) {
+  const key = youtubeOAuthEncryptionKey();
+  if (!key) throw new Error("YOUTUBE_OAUTH_TOKEN_ENCRYPTION_KEY is not configured.");
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+  const encrypted = Buffer.concat([cipher.update(String(refreshToken), "utf8"), cipher.final()]);
+  return { iv: iv.toString("hex"), tag: cipher.getAuthTag().toString("hex"), data: encrypted.toString("hex") };
+}
+function decryptYoutubeRefreshToken(record) {
+  const key = youtubeOAuthEncryptionKey();
+  if (!key || !record || !/^[a-f0-9]{24}$/i.test(record.iv || "") ||
+      !/^[a-f0-9]{32}$/i.test(record.tag || "") || !/^[a-f0-9]+$/i.test(record.data || "")) {
+    throw new Error("Stored YouTube authorization is unavailable or invalid.");
+  }
+  const decipher = crypto.createDecipheriv("aes-256-gcm", key, Buffer.from(record.iv, "hex"));
+  decipher.setAuthTag(Buffer.from(record.tag, "hex"));
+  return Buffer.concat([decipher.update(Buffer.from(record.data, "hex")), decipher.final()]).toString("utf8");
+}
+function loadYoutubeOAuthTokens() {
+  try {
+    const saved = JSON.parse(fs.readFileSync(YOUTUBE_OAUTH_TOKEN_FILE, "utf8"));
+    if (saved && typeof saved === "object" && !Array.isArray(saved)) {
+      youtubeOAuthTokens = Object.fromEntries(Object.entries(saved).filter(([id, value]) =>
+        validPlayerId(id) && value && typeof value.iv === "string" && typeof value.tag === "string" && typeof value.data === "string"));
+    }
+  } catch (error) {
+    if (error.code !== "ENOENT") console.error("[YouTube OAuth] Could not load encrypted token storage:", error.message);
+  }
+}
+function saveYoutubeOAuthTokens() {
+  const temp = YOUTUBE_OAUTH_TOKEN_FILE + ".tmp";
+  fs.writeFileSync(temp, JSON.stringify(youtubeOAuthTokens), { mode: 0o600 });
+  fs.renameSync(temp, YOUTUBE_OAUTH_TOKEN_FILE);
+}
+function youtubeOAuthConfigured() {
+  return Boolean(process.env.YOUTUBE_OAUTH_CLIENT_ID && process.env.YOUTUBE_OAUTH_CLIENT_SECRET &&
+    process.env.YOUTUBE_OAUTH_REDIRECT_URI && youtubeOAuthEncryptionKey());
+}
+function youtubeOAuthReturnUrl(result) {
+  const configured = process.env.YOUTUBE_OAUTH_RETURN_URL || "https://hassanaliniazi110-cyber.github.io/EclipseArena/";
+  try {
+    const url = new URL(configured);
+    if (url.protocol !== "https:" || !allowedOrigins.includes(url.origin)) throw new Error("Unapproved return origin");
+    url.searchParams.set("youtubeOAuth", result);
+    return url.toString();
+  } catch (_) {
+    const fallback = new URL("https://hassanaliniazi110-cyber.github.io/EclipseArena/");
+    fallback.searchParams.set("youtubeOAuth", result === "connected" ? "connected" : "error");
+    return fallback.toString();
+  }
+}
+loadYoutubeOAuthTokens();
+const youtubeCommentWriteLimiter = rateLimit({
+  windowMs: 60 * 1000, limit: 4, standardHeaders: "draft-7", legacyHeaders: false,
+  message: { error: "Too many comment attempts. Please wait a moment." }
+});
+
 // Public, read-only comments endpoint. Keep YOUTUBE_API_KEY on the server, never in frontend files.
 app.get("/api/youtube/comments", youtubeCommentsLimiter, async (req, res) => {
   const videoId = String(req.query.videoId || "");
@@ -518,6 +585,133 @@ app.get("/api/youtube/comments", youtubeCommentsLimiter, async (req, res) => {
   } catch (error) {
     console.error("[YouTube comments request]", error.name || "Error");
     return res.status(504).json({ error: "YouTube comments request timed out. Please try again." });
+  }
+});
+
+
+// Start linking the signed-in Apex player to their own Google/YouTube account.
+app.post("/api/youtube/oauth/start", auth, youtubeRequestLimiter, (req, res) => {
+  if (!youtubeOAuthConfigured()) {
+    return res.status(503).json({ error: "Google OAuth is not configured. Set the YouTube OAuth client ID, client secret, exact callback URL, and token-encryption key in the backend environment." });
+  }
+  const now = Date.now();
+  for (const [state, entry] of youtubeOAuthStates) if (now - entry.createdAt > YOUTUBE_OAUTH_STATE_TTL_MS) youtubeOAuthStates.delete(state);
+  const state = crypto.randomBytes(32).toString("hex");
+  youtubeOAuthStates.set(state, { playerId: req.player.id, createdAt: now });
+  const authorization = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+  authorization.search = new URLSearchParams({
+    client_id: process.env.YOUTUBE_OAUTH_CLIENT_ID,
+    redirect_uri: process.env.YOUTUBE_OAUTH_REDIRECT_URI,
+    response_type: "code",
+    scope: "https://www.googleapis.com/auth/youtube.force-ssl",
+    access_type: "offline",
+    prompt: "consent select_account",
+    include_granted_scopes: "true",
+    state
+  }).toString();
+  return res.json({ authorizationUrl: authorization.toString() });
+});
+app.get("/api/youtube/oauth/callback", async (req, res) => {
+  const state = String(req.query.state || "");
+  const entry = youtubeOAuthStates.get(state);
+  youtubeOAuthStates.delete(state);
+  if (!entry || Date.now() - entry.createdAt > YOUTUBE_OAUTH_STATE_TTL_MS) {
+    return res.redirect(303, youtubeOAuthReturnUrl("error"));
+  }
+  if (req.query.error || !req.query.code || !youtubeOAuthConfigured()) {
+    return res.redirect(303, youtubeOAuthReturnUrl("cancelled"));
+  }
+  try {
+    const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json" },
+      body: new URLSearchParams({
+        code: String(req.query.code),
+        client_id: process.env.YOUTUBE_OAUTH_CLIENT_ID,
+        client_secret: process.env.YOUTUBE_OAUTH_CLIENT_SECRET,
+        redirect_uri: process.env.YOUTUBE_OAUTH_REDIRECT_URI,
+        grant_type: "authorization_code"
+      }),
+      signal: AbortSignal.timeout(10000)
+    });
+    const tokenData = await tokenResponse.json().catch(() => ({}));
+    if (!tokenResponse.ok || !tokenData.refresh_token) {
+      // Google may omit a refresh token when this account previously granted access.
+      if (!youtubeOAuthTokens[entry.playerId]) {
+        console.error("[YouTube OAuth] Token exchange did not return a refresh token.");
+        return res.redirect(303, youtubeOAuthReturnUrl("error"));
+      }
+    } else {
+      youtubeOAuthTokens[entry.playerId] = encryptYoutubeRefreshToken(tokenData.refresh_token);
+      saveYoutubeOAuthTokens();
+    }
+    return res.redirect(303, youtubeOAuthReturnUrl("connected"));
+  } catch (error) {
+    console.error("[YouTube OAuth callback]", error.name || "Error");
+    return res.redirect(303, youtubeOAuthReturnUrl("error"));
+  }
+});
+app.get("/api/youtube/oauth/status", auth, (req, res) => {
+  return res.json({ connected: Boolean(youtubeOAuthTokens[req.player.id]) });
+});
+app.post("/api/youtube/comments", auth, youtubeCommentWriteLimiter, async (req, res) => {
+  const videoId = String(req.body?.videoId || "").trim();
+  const text = String(req.body?.text || "").trim();
+  if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) return res.status(400).json({ error: "A valid single YouTube video ID is required." });
+  if (!text || text.length > 10000) return res.status(400).json({ error: "Enter a comment between 1 and 10,000 characters." });
+  const stored = youtubeOAuthTokens[req.player.id];
+  if (!stored) return res.status(409).json({ error: "Connect your Google/YouTube account before posting." });
+  if (!youtubeOAuthConfigured()) return res.status(503).json({ error: "Google OAuth is not configured on the backend." });
+  try {
+    const refreshToken = decryptYoutubeRefreshToken(stored);
+    const refreshResponse = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json" },
+      body: new URLSearchParams({
+        client_id: process.env.YOUTUBE_OAUTH_CLIENT_ID,
+        client_secret: process.env.YOUTUBE_OAUTH_CLIENT_SECRET,
+        refresh_token: refreshToken,
+        grant_type: "refresh_token"
+      }),
+      signal: AbortSignal.timeout(10000)
+    });
+    const refreshed = await refreshResponse.json().catch(() => ({}));
+    if (!refreshResponse.ok || !refreshed.access_token) {
+      if (refreshed.error === "invalid_grant") {
+        delete youtubeOAuthTokens[req.player.id];
+        saveYoutubeOAuthTokens();
+      }
+      return res.status(409).json({ error: "Your Google authorization expired or was revoked. Connect your YouTube account again." });
+    }
+    const upstream = await fetch("https://www.googleapis.com/youtube/v3/commentThreads?part=snippet", {
+      method: "POST",
+      headers: {
+        "Authorization": "Bearer " + refreshed.access_token,
+        "Content-Type": "application/json",
+        "Accept": "application/json"
+      },
+      body: JSON.stringify({
+        snippet: {
+          videoId,
+          topLevelComment: { snippet: { textOriginal: text } }
+        }
+      }),
+      signal: AbortSignal.timeout(10000)
+    });
+    const result = await upstream.json().catch(() => ({}));
+    if (!upstream.ok) {
+      const reason = result?.error?.errors?.[0]?.reason || result?.error?.status || "";
+      console.error("[YouTube comment insert]", upstream.status, reason || "request failed");
+      return res.status(upstream.status === 403 ? 403 : 502).json({
+        error: upstream.status === 403
+          ? "YouTube did not allow this comment. Check the video's comment settings and your account permissions."
+          : "YouTube could not publish the comment. Please try again."
+      });
+    }
+    return res.status(201).json({ ok: true, commentId: result?.snippet?.topLevelComment?.id || "" });
+  } catch (error) {
+    console.error("[YouTube comment post]", error.name || "Error");
+    return res.status(502).json({ error: "Could not publish the comment right now. Please try again." });
   }
 });
 
