@@ -1114,9 +1114,13 @@ const goalkeepers = [
       if(tackler&&now-(match.lastAutoTackleAt||0)>850&&matchDistance(tackler,match.rival)<2.6){
         match.lastAutoTackleAt=now;
         const rating=Number(tackler.ovr)||90;
-        const difficultyAdjustment=difficulty==="Legend"?-.13:difficulty==="Rookie"?.13:0;
-        const tackleChance=Math.max(.48,Math.min(.86,.66+(rating-90)*.0025+difficultyAdjustment));
+        const aiDifficulty=currentMatchDifficulty();
+        const difficultyAdjustment=aiDifficulty==="Legend"?-.13:aiDifficulty==="Rookie"?.13:0;
+        const chemistryBonus=Math.max(0,Math.min(100,match.teamChemistry))*.0004;
+        const tackleChance=Math.max(.48,Math.min(.9,.66+(rating-90)*.0025+difficultyAdjustment+chemistryBonus));
+        matchStats.tacklesAttempted++;
         if(Math.random()<tackleChance){
+          matchStats.tacklesWon++;
           switchControlToTeammate(pressIndex);
           match.rankPoints+=20;updateRank();
           $("feedback").textContent="AUTO TACKLE! "+match.controlledName.toUpperCase()+" WINS THE BALL · +20 RANK POINTS";
@@ -1699,6 +1703,7 @@ const goalkeepers = [
   }
   const saveCareerBeforeLeaderboardSync=saveCareer;saveCareer=function(){saveCareerBeforeLeaderboardSync();if(onlineCfg.base&&onlineCfg.token)api("/api/profile",{method:"PUT",body:JSON.stringify({profile:onlineProfile()})}).catch(()=>{});};
   async function claimGameReward(finalScore,eventCompleted=activeRewardEventCompleted){
+    if(trainingActive)return null;
     if(rewardClaimedThisGame)return null;
     if(!onlineCfg.base||!onlineCfg.token){toast("Connect online to collect your match gems.");return null;}
     rewardClaimedThisGame=true;
@@ -1990,18 +1995,19 @@ const goalkeepers = [
     main.disabled=shotResolving;
     $("shootBtn")?.classList.toggle("hidden",match.active||deviceProfile.type==="ipad");
   }
-  function startMode(nextMode,challenge="standard",liveOnlineMatch=false){
+  function startMode(nextMode,challenge="standard",liveOnlineMatch=false,practiceMode=false){
     cancelPendingAttemptTimers();
+    trainingActive=Boolean(practiceMode);
     dailyChallengeActive=false;
     document.documentElement.dataset.activeDevice=deviceProfile.type;
     const isRandomRush=nextMode==="random";
     if(isRandomRush){const choices=["penalty","freekick","longshot","goalkeeping","vsattack","crossbar","survival"];nextMode=choices[Math.floor(Math.random()*choices.length)];}
     mode=nextMode;h2hChallenge=challenge;shotTaken=false;shotResolving=false;ballAnim=null;keeperMotion=null;
-    activeRewardSessionId=null;activeRewardSessionPromise=null;rewardClaimedThisGame=false;activeRewardEventId=pendingApexEventId;activeRewardEventCompleted=false;pendingApexEventId="";
-    if(onlineCfg.base&&onlineCfg.token)activeRewardSessionPromise=api("/api/games/start",{method:"POST",body:JSON.stringify({mode,eventId:activeRewardEventId})}).then(data=>{activeRewardSessionId=data.sessionId;return data.sessionId;}).catch(error=>{activeRewardSessionId=null;activeRewardSessionPromise=null;toast("Online game session could not start: "+error.message);return null;});
-    if(!isRandomRush){recentModes=[nextMode,...recentModes.filter(x=>x!==nextMode)].slice(0,5);try{localStorage.setItem("eclipseRecentModes",JSON.stringify(recentModes));}catch(_){}renderModeTools();}
+    activeRewardSessionId=null;activeRewardSessionPromise=null;rewardClaimedThisGame=false;activeRewardEventId=trainingActive?"":pendingApexEventId;activeRewardEventCompleted=false;pendingApexEventId="";
+    if(!trainingActive&&onlineCfg.base&&onlineCfg.token)activeRewardSessionPromise=api("/api/games/start",{method:"POST",body:JSON.stringify({mode,eventId:activeRewardEventId})}).then(data=>{activeRewardSessionId=data.sessionId;return data.sessionId;}).catch(error=>{activeRewardSessionId=null;activeRewardSessionPromise=null;toast("Online game session could not start: "+error.message);return null;});
+    if(!isRandomRush&&!trainingActive){recentModes=[nextMode,...recentModes.filter(x=>x!==nextMode)].slice(0,5);try{localStorage.setItem("eclipseRecentModes",JSON.stringify(recentModes));}catch(_){}renderModeTools();}
     if(mode==="headtohead"){onlineCfg.onlineMatch=Boolean(liveOnlineMatch&&onlineCfg.roomId&&onlineCfg.socket?.connected);onlineCfg.lastStateAt=0;}
-    match.active=mode==="headtohead";match.finished=false;match.clock=0;match.playerGoals=0;match.rivalGoals=h2hChallenge==="comeback"?2:0;match.rankPoints=0;match.rank="ROOKIE III";match.player={x:.5,y:.76};match.rival={x:.5,y:.24};match.ball={x:.5,y:.76};match.move="";match.moveX=0;match.moveY=0;match.sprint=false;match.hasBall=true;match.rivalHasBall=false;match.lastRivalShot=0;match.lastTackleAt=0;match.lastAutoTackleAt=0;match.lastRivalTackleAt=0;match.passUntil=0;match.passReceiverSlot=-1;match.shotAnim=null;match.lastShot=null;match.teammates=[];match.rivalTeammates=[];match.controlledName=selectedPlayer;
+    match.active=mode==="headtohead";match.finished=false;match.ranked=match.active&&h2hChallenge==="ranked"&&!trainingActive&&!onlineCfg.onlineMatch;match.clock=0;match.playerGoals=0;match.rivalGoals=h2hChallenge==="comeback"?2:0;match.rankPoints=0;match.rank="ROOKIE III";match.player={x:.5,y:.76};match.rival={x:.5,y:.24};match.ball={x:.5,y:.76};match.move="";match.moveX=0;match.moveY=0;match.sprint=false;match.hasBall=true;match.rivalHasBall=false;match.lastRivalShot=0;match.lastTackleAt=0;match.lastAutoTackleAt=0;match.lastRivalTackleAt=0;match.passUntil=0;match.passReceiverSlot=-1;match.shotAnim=null;match.lastShot=null;match.teammates=[];match.rivalTeammates=[];match.controlledName=selectedPlayer;match.teamChemistry=calculateLineupChemistry();resetMatchStats();
     if(match.active){renderMatchSquadPicker();buildMatchTeams();}
     applyCurrentTeamKits();
     $("matchHud").classList.toggle("hidden",!match.active);$("matchControls").classList.toggle("hidden",!match.active);$("matchSquadPicker")?.classList.toggle("hidden",!match.active);$("matchCameraControls").classList.remove("hidden");
@@ -2014,7 +2020,7 @@ const goalkeepers = [
     }$("matchResult").classList.add("hidden");$("matchResult").textContent="";
     $("powerSlider").classList.toggle("hidden",match.active);$("curlStyleBtn")?.classList.toggle("hidden",match.active||mode==="goalkeeping"||mode==="survival");$("powerSlider").disabled=match.active;$("shootBtn").classList.toggle("hidden",match.active||deviceProfile.type==="ipad");$("matchRank").textContent="ROOKIE III · 0 PTS";
     score=0;attempt=1;if(mode==="headtohead"||mode==="vsattack"){opponentScore=0;matchMinute=0;matchAttacks=0;}
-    $("homeScreen").classList.add("hidden");$("gameScreen").classList.remove("hidden");
+    $("homeScreen").classList.add("hidden");$("trainingGroundScreen")?.classList.add("hidden");$("gameScreen").classList.remove("hidden");
     // Reset scroll for every match. H2H previously stayed at the old home-page offset.
     window.scrollTo(0,0);document.documentElement.scrollTop=0;document.body.scrollTop=0;
     window.ApexMatch3D?.resume?.();
@@ -2025,7 +2031,7 @@ const goalkeepers = [
     $("nextBtn").classList.add("hidden");$("aimTip").textContent=(mode==="goalkeeping"||mode==="survival")?"CHOOSE A DIVE · THEN SAVE THE SHOT":mode==="crossbar"?"AIM FOR THE CROSSBAR ZONE · THEN SHOOT":"AIM INSIDE THE GOAL · DRAG TO THE TOP CORNERS";
     aim={x:.5,y:.055};keeperDive="center";keeperMotion=null;$("feedback").textContent="Ready when you are.";$("scoreValue").textContent=score;$("roundLabel").textContent="ATTEMPT "+String(attempt).padStart(2,"0");$("difficultyLabel").textContent=difficulty.toUpperCase()+" LEVEL";
     syncUniversalTouchControls();
-    if(match.active){$("aimTip").textContent="MOVE YOUR PLAYER · PASS · TACKLE · SHOOT";$("roundLabel").textContent=h2hChallenge==="comeback"?"COMEBACK · 0–2 DOWN":h2hChallenge==="golden"?"GOLDEN GOAL · FIRST TO SCORE":"KICK-OFF · 00:00";$("controlHeading").textContent=h2hChallenge==="comeback"?"Comeback challenge":h2hChallenge==="golden"?"Golden goal against AI":"H2H · Play against AI";$("controlText").textContent="Move with the joystick, create space, pass, tackle and shoot. AI difficulty: "+difficulty+".";resizeCanvas();startMatchLoop();}else{resizeCanvas();window.scrollTo({top:0,behavior:"smooth"});}
+    if(match.active){const aiDifficulty=currentMatchDifficulty();$("aimTip").textContent="MOVE YOUR PLAYER · PASS · TACKLE · SHOOT";$("roundLabel").textContent=h2hChallenge==="comeback"?"COMEBACK · 0–2 DOWN":h2hChallenge==="golden"?"GOLDEN GOAL · FIRST TO SCORE":match.ranked?"DIVISION H2H · "+localDivision().name:"KICK-OFF · 00:00";$("controlHeading").textContent=h2hChallenge==="comeback"?"Comeback challenge":h2hChallenge==="golden"?"Golden goal against AI":match.ranked?"Division H2H · "+localDivision().name:"H2H · Play against AI";$("controlText").textContent="Move with the joystick, create space, pass, tackle and shoot. AI difficulty: "+aiDifficulty+"."+(trainingActive?" Training only. No rewards or career progress.":match.ranked?" Your division is saved on this device.":"");$("difficultyLabel").textContent=match.ranked?"RANKED AI · "+aiDifficulty.toUpperCase():aiDifficulty.toUpperCase()+" LEVEL";if(match.ranked)$("matchRank").textContent=localDivision().name+" · "+localRank.rating+" RP";resizeCanvas();startMatchLoop();}else{resizeCanvas();window.scrollTo({top:0,behavior:"smooth"});}
   }
   if($("featuredEventPlay"))$("featuredEventPlay").addEventListener("click",()=>startMode("vsattack"));
   function switchControlToTeammate(slot){
@@ -2042,6 +2048,8 @@ const goalkeepers = [
     const tick=(now)=>{
       if(!match.active||match.finished)return;
       const dt=Math.min(.05,(now-match.lastTick)/1000);match.lastTick=now;
+      if(match.hasBall)matchStats.playerPossessionSeconds+=dt;
+      else if(match.rivalHasBall)matchStats.rivalPossessionSeconds+=dt;
       if(onlineCfg.onlineMatch&&onlineCfg.matchStartAt)match.clock=Math.min(90,Math.max(0,(Date.now()-onlineCfg.matchStartAt)/1000));else match.clock+=dt;
       if(h2hChallenge==="golden"&&(match.playerGoals>0||match.rivalGoals>0)){match.clock=90;endFullMatch();return;}
       if(match.clock>=90){match.clock=90;endFullMatch();return;}
@@ -2054,7 +2062,7 @@ const goalkeepers = [
         if(t>=1){
           match.shotAnim=null;
           if(shot.scored){
-            match.playerGoals++;match.rankPoints+=100;
+            match.playerGoals++;matchStats.goals++;match.rankPoints+=100;
             $("feedback").textContent="GOAL! +100 RANK POINTS";
             resetMatchPositions();
           }else{
@@ -2071,7 +2079,8 @@ const goalkeepers = [
       const axisX=Math.max(-1,Math.min(1,match.moveX)),axisY=Math.max(-1,Math.min(1,match.moveY));
       const inputMagnitude=Math.min(1,Math.hypot(axisX,axisY));
       if(inputMagnitude>.08&&match.hasBall&&!match.passUntil){
-        const speed=match.sprint?10.5:8.0,rawX=axisX/inputMagnitude,rawY=axisY/inputMagnitude;
+        const speedStyleBonus=(controlledPlayerHasPlayStyle("Rapid")||controlledPlayerHasPlayStyle("Quick Step"))?1.1:1;
+        const speed=(match.sprint?10.5:8.0)*speedStyleBonus,rawX=axisX/inputMagnitude,rawY=axisY/inputMagnitude;
         const cameraView=window.ApexMatch3D?.getCameraView?.();
         // In the sideline camera, screen-up is the opposite of the pitch's
         // positive field axes. Keep the joystick's screen directions intuitive:
@@ -2085,7 +2094,8 @@ const goalkeepers = [
       match.player.y=Math.max(.045,Math.min(.955,match.player.y));
 
       if(!onlineCfg.onlineMatch){
-        const aiLevel=difficulty==="Legend"?8.2:difficulty==="Rookie"?5.2:6.6;
+        const aiDifficulty=currentMatchDifficulty();
+        const aiLevel=aiDifficulty==="Legend"?8.2:aiDifficulty==="Rookie"?5.2:6.6;
         let targetX=match.ball.x,targetY=match.ball.y;
         if(match.rivalHasBall){
           const defenders=[match.player,...match.teammates];
@@ -2099,9 +2109,10 @@ const goalkeepers = [
         const rivalToBall=matchDistance(match.rival,match.ball);
         if(match.hasBall&&toRival<1.35&&now-(match.lastRivalTackleAt||0)>900){
           match.lastRivalTackleAt=now;
-          const rivalRating=difficulty==="Legend"?125:difficulty==="Rookie"?92:110;
+          const aiDifficulty=currentMatchDifficulty();
+          const rivalRating=aiDifficulty==="Legend"?125:aiDifficulty==="Rookie"?92:110;
           const userRating=Number(match.controlledRating)||90;
-          const difficultyBonus=difficulty==="Legend"?.10:difficulty==="Rookie"?-.08:0;
+          const difficultyBonus=aiDifficulty==="Legend"?.10:aiDifficulty==="Rookie"?-.08:0;
           const rivalTackleChance=Math.max(.14,Math.min(.62,.34+(rivalRating-userRating)*.003+difficultyBonus));
           if(Math.random()<rivalTackleChance){
             match.hasBall=false;match.rivalHasBall=true;
@@ -2130,6 +2141,7 @@ const goalkeepers = [
         }else if(t>=1){
           const receiver=match.passReceiverSlot;
           match.passUntil=0;match.passReceiverSlot=-1;
+          matchStats.passesCompleted++;
           switchControlToTeammate(receiver);
         }
       }else if(match.hasBall){
@@ -2148,14 +2160,23 @@ const goalkeepers = [
         else if(!onlineCfg.onlineMatch&&rivalDistance<2.1){match.rivalHasBall=true;$("feedback").textContent="RIVAL COLLECTS THE BALL.";}
       }
 
-      if(!onlineCfg.onlineMatch&&match.rivalHasBall&&match.rival.y>.72&&match.clock-match.lastRivalShot>(difficulty==="Legend"?7.5:10)){
+      const aiDifficulty=currentMatchDifficulty();
+      if(!onlineCfg.onlineMatch&&match.rivalHasBall&&match.rival.y>.72&&match.clock-match.lastRivalShot>(aiDifficulty==="Legend"?7.5:10)){
         match.lastRivalShot=match.clock;
-        const chance=difficulty==="Legend"?.66:difficulty==="Rookie"?.27:.46;
+        matchStats.opponentShots++;matchStats.opponentShotsOnTarget++;
+        const keeper=goalkeepers.find(item=>item.name===selectedGoalkeeper)||goalkeepers[0];
+        const keeperStyles=getPlayerPlayStyles(keeper,true).map(style=>style.name);
+        const keeperRating=Math.max(80,Number(keeper.rating)||90);
+        const styleSaveBonus=(keeperStyles.includes("Far Reach")?.055:0)+(keeperStyles.includes("1v1 Close Down")?.045:0)+(keeperStyles.includes("Footwork")?.03:0);
+        const baseChance=aiDifficulty==="Legend"?.66:aiDifficulty==="Rookie"?.27:.46;
+        const keeperBonus=Math.max(0,Math.min(.16,(keeperRating-100)*.0025+styleSaveBonus));
+        const chance=Math.max(.12,Math.min(.76,baseChance-keeperBonus));
         if(Math.random()<chance){
           match.rivalGoals++;match.lastShot={start:now,scored:true,x:match.rival.x};
           $("feedback").textContent="THE AI SCORES! Kick-off. You can answer back.";
           resetMatchPositions();
         }else{
+          matchStats.keeperSaves++;
           match.lastShot={start:now,scored:false,x:match.rival.x};
           match.rivalHasBall=false;match.hasBall=false;
           match.ball={x:Math.max(.18,Math.min(.82,match.rival.x+(Math.random()-.5)*.25)),y:.78};
@@ -2207,22 +2228,24 @@ const goalkeepers = [
       }
       if(bestIndex<0){$("feedback").textContent="No teammate available to receive the pass.";return;}
       const target=match.teammates[bestIndex];
+      matchStats.passesAttempted++;
       match.passFromX=match.ball.x;match.passFromY=match.ball.y;
       match.passToX=Math.max(.06,Math.min(.94,target.x));
       match.passToY=Math.max(.06,Math.min(.94,target.y-.025));
       match.passReceiverSlot=bestIndex;match.passStartedAt=performance.now();
-      match.passDuration=Math.max(300,Math.min(780,bestDistance*16));match.passUntil=match.passStartedAt+match.passDuration;
+      const hasPassingStyle=controlledPlayerHasPlayStyle("Pinged Pass")||controlledPlayerHasPlayStyle("Incisive Pass")||controlledPlayerHasPlayStyle("Tiki Taka");
+      match.passDuration=Math.max(260,Math.min(780,bestDistance*16*(hasPassingStyle?.88:1)));match.passUntil=match.passStartedAt+match.passDuration;
       match.hasBall=false;match.rivalHasBall=false;
       $("feedback").textContent="PASS TO "+target.name.toUpperCase()+" · "+target.ovr+" OVR";
     }else if(action==="tackle"){
       const now=performance.now();
       if(now-match.lastTackleAt<650){$("feedback").textContent="TACKLE RECHARGING…";return;}
-      match.lastTackleAt=now;
+      match.lastTackleAt=now;matchStats.tacklesAttempted++;
       const targets=[match.rival,...match.rivalTeammates].filter(Boolean);
       const nearest=match.rivalHasBall?match.rival:targets.reduce((best,actor)=>matchDistance(match.ball,actor)<matchDistance(match.ball,best)?actor:best,targets[0]||match.rival);
       const tackleDistance=nearest?matchDistance(match.player,nearest):Infinity;
       if(!match.hasBall&&match.rivalHasBall&&tackleDistance<5.2){
-        match.hasBall=true;match.rivalHasBall=false;match.passUntil=0;match.passReceiverSlot=-1;match.rankPoints+=20;
+        match.hasBall=true;match.rivalHasBall=false;match.passUntil=0;match.passReceiverSlot=-1;match.rankPoints+=20;matchStats.tacklesWon++;
         match.ball={x:match.player.x,y:match.player.y-.025};updateRank();
         $("feedback").textContent="SUCCESSFUL TACKLE! +20 RANK POINTS";
       }else if(!match.hasBall&&!match.rivalHasBall&&matchDistance(match.player,match.ball)<3.0){
@@ -2239,11 +2262,15 @@ const goalkeepers = [
       // Aim at the far inside post. The AI keeper has a real chance to save,
       // with close-range attacks and high-rated finishers earning better odds.
       const targetX=match.player.x<.5?.59:.41;
-      const keeperRating=108;
-      const keeperSkill=Math.max(.08,Math.min(.22,(keeperRating-85)*.008));
+      const keeper=goalkeepers.find(item=>item.name===selectedGoalkeeper)||goalkeepers[0];
+      const keeperStyles=getPlayerPlayStyles(keeper,true).map(style=>style.name);
+      const keeperStyleBonus=(keeperStyles.includes("Far Reach")?.06:0)+(keeperStyles.includes("1v1 Close Down")?.045:0)+(keeperStyles.includes("Footwork")?.025:0);
+      const keeperSkill=Math.max(.08,Math.min(.29,(Number(keeper.rating||90)-85)*.004+keeperStyleBonus));
       const finisherBonus=Math.max(0,Math.min(.12,(ovr-90)*.003));
-      const goalChance=Math.max(.12,Math.min(.62,.26+distanceFactor*.20+finisherBonus+wide*.08-keeperSkill));
+      const shotStyleBonus=controlledPlayerHasPlayStyle("Finesse Shot")?.07:controlledPlayerHasPlayStyle("Power Shot")?.05:0;
+      const goalChance=Math.max(.12,Math.min(.70,.26+distanceFactor*.20+finisherBonus+wide*.08+shotStyleBonus-keeperSkill));
       const scored=Math.random()<goalChance;
+      matchStats.shots++;matchStats.shotsOnTarget++;
       const start=performance.now();
       match.lastShot={start,scored,x:targetX};
       match.shotAnim={start,duration:720,fromX:match.ball.x,fromY:match.ball.y,toX:targetX,toY:.025,scored};
@@ -2366,7 +2393,8 @@ const goalkeepers = [
     const matchedDive=targetSide===keeperDive;
     const keeperRating=(goalkeepers.find(g=>g.name===selectedGoalkeeper)||goalkeepers[0]).rating;
     const reactionBonus=isHassan?1:Math.max(0,(keeperRating-85)*.008);
-    const save=isHassan?true:(matchedDive?Math.random()<Math.min(.99,.72+reactionBonus):Math.random()<Math.min(.78,.08+reactionBonus+(difficulty==="Rookie"?.12:0)));
+    const styleDiveBonus=(keeperStyles.includes("Far Reach")?.08:0)+(keeperStyles.includes("Footwork")?.045:0)+(keeperStyles.includes("1v1 Close Down")&&targetSide==="center"?.05:0);
+    const save=isHassan?true:(matchedDive?Math.random()<Math.min(.995,.72+reactionBonus+styleDiveBonus):Math.random()<Math.min(.84,.08+reactionBonus+styleDiveBonus*.6+(difficulty==="Rookie"?.12:0)));
     const diveSide=isHassan?(targetSide==="left"?-1:targetSide==="right"?1:0):(keeperDive==="left"?-1:keeperDive==="right"?1:0);
     const diveTargetX=isHassan?aim.x:(keeperDive==="left"?.28:keeperDive==="right"?.72:.5);
     ballAnim={fromX:cw*.5,fromY:ch*.28,toX:aim.x*cw,toY:aim.y*ch,start:performance.now(),duration:560};
