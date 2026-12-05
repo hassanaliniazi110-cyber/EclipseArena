@@ -2286,15 +2286,18 @@ const goalkeepers = [
     $("matchControls").classList.add("hidden");$("matchCameraControls").classList.add("hidden");
     cancelAnimationFrame(animationFrame);updateRank();
     const outcome=match.playerGoals>match.rivalGoals?"WIN":match.playerGoals===match.rivalGoals?"DRAW":"LOSS";
+    const rankResult=match.ranked?recordLocalRankResult(outcome):null;
     const result=$("matchResult");result.classList.remove("hidden");result.classList.toggle("match-result-celebrating",outcome==="WIN");
     const confetti=outcome==="WIN"?'<div class="match-confetti" aria-hidden="true">'+Array.from({length:34},(_,i)=>'<i style="--i:'+i+';--x:'+((i*37)%100)+'%;--delay:'+((i%9)*.07)+'s;--spin:'+((i*53)%360)+'deg"></i>').join("")+'</div>':"";
-    result.innerHTML=confetti+'<div class="match-result-kicker">FULL TIME</div><div class="match-result-title">'+(outcome==="WIN"?"YOU WIN!":outcome==="DRAW"?"IT’S A DRAW":"MATCH FINISHED")+'</div><div class="match-result-score">'+match.playerGoals+' <span>−</span> '+match.rivalGoals+'</div><div class="match-result-rank">RANK · '+match.rank+' · '+match.rankPoints+' PTS</div><div class="match-result-reward" role="status">Checking your match gem reward…</div>';
-    $("feedback").textContent="FULL TIME · "+match.playerGoals+" - "+match.rivalGoals+" · "+outcome+" · RANK "+match.rank;
-    $("roundLabel").textContent="FULL TIME";
+    const divisionLine=rankResult?'<div class="match-result-division">'+rankResult.division+' · '+(rankResult.change>=0?"+":"")+rankResult.change+' RP · TOTAL '+rankResult.rating+' RP</div>':"";
+    const practiceLine=trainingActive?'<div class="match-result-practice">TRAINING MATCH · NO REWARDS OR RANK CHANGE</div>':"";
+    result.innerHTML=confetti+'<div class="match-result-kicker">'+(trainingActive?"PRACTICE REPORT":"FULL TIME")+'</div><div class="match-result-title">'+(outcome==="WIN"?"YOU WIN!":outcome==="DRAW"?"IT’S A DRAW":"MATCH FINISHED")+'</div><div class="match-result-score">'+match.playerGoals+' <span>−</span> '+match.rivalGoals+'</div><div class="match-result-rank">MATCH FORM · '+match.rank+' · '+match.rankPoints+' PTS</div>'+divisionLine+practiceLine+matchAnalysisMarkup()+'<div class="match-result-reward" role="status">'+(trainingActive?"Practice only. No gems or career rewards.":"Checking your match gem reward…")+'</div>';
+    $("feedback").textContent=(trainingActive?"PRACTICE COMPLETE · ":"FULL TIME · ")+match.playerGoals+" - "+match.rivalGoals+" · "+outcome+" · RANK "+match.rank;
+    $("roundLabel").textContent=trainingActive?"PRACTICE COMPLETE":"FULL TIME";
     drawPitch();
     const rewardLine=result.querySelector(".match-result-reward");
-    const reward=await claimGameReward(score);
-    if(rewardLine&&result.isConnected){
+    const reward=trainingActive?null:await claimGameReward(score);
+    if(rewardLine&&result.isConnected&&!trainingActive){
       if(reward&&Number.isFinite(Number(reward.reward)))rewardLine.textContent=(reward.unlimitedGems?"∞ ADMIN GEMS":"◇ +"+Number(reward.reward).toLocaleString()+" GEMS")+" · BALANCE "+(reward.unlimitedGems?"∞":Number(reward.gems).toLocaleString());
       else rewardLine.textContent=onlineCfg.base&&onlineCfg.token?"Gem reward could not be confirmed. Check your connection and match history.":"Connect online before kickoff to earn server-verified gems.";
     }
@@ -2391,7 +2394,9 @@ const goalkeepers = [
     // Hassan automatically reads and dives toward every incoming shot.
     if(isHassan)keeperDive=targetSide;
     const matchedDive=targetSide===keeperDive;
-    const keeperRating=(goalkeepers.find(g=>g.name===selectedGoalkeeper)||goalkeepers[0]).rating;
+    const keeper=goalkeepers.find(g=>g.name===selectedGoalkeeper)||goalkeepers[0];
+    const keeperRating=keeper.rating;
+    const keeperStyles=getPlayerPlayStyles(keeper,true).map(style=>style.name);
     const reactionBonus=isHassan?1:Math.max(0,(keeperRating-85)*.008);
     const styleDiveBonus=(keeperStyles.includes("Far Reach")?.08:0)+(keeperStyles.includes("Footwork")?.045:0)+(keeperStyles.includes("1v1 Close Down")&&targetSide==="center"?.05:0);
     const save=isHassan?true:(matchedDive?Math.random()<Math.min(.995,.72+reactionBonus+styleDiveBonus):Math.random()<Math.min(.84,.08+reactionBonus+styleDiveBonus*.6+(difficulty==="Rookie"?.12:0)));
