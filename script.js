@@ -1749,13 +1749,13 @@ const goalkeepers = [
   function readSavedProfile(){try{const p=JSON.parse(localStorage.getItem(PROFILE_STORAGE_KEY)||"null");if(p&&typeof p==="object")return p;}catch(_){}try{return {name:localStorage.getItem("eclipseDisplayName")||"",photo:localStorage.getItem("eclipseProfilePhoto")||""};}catch(_){return {name:"",photo:""};}}
   function writeSavedProfile(p){try{localStorage.setItem(PROFILE_STORAGE_KEY,JSON.stringify(p));if(p.name)localStorage.setItem("eclipseDisplayName",p.name);if(p.photo)localStorage.setItem("eclipseProfilePhoto",p.photo);else localStorage.removeItem("eclipseProfilePhoto");return true;}catch(_){return false;}}
   const savedProfile=readSavedProfile();
-  let committedDisplayName=String(savedProfile.name||"Eclipse Player").normalize("NFKC").replace(/\\s+/gu," ").trim().slice(0,24)||"Eclipse Player";
+  let committedDisplayName=String(savedProfile.name||"Eclipse Player").normalize("NFKC").replace(/\s+/gu," ").trim().slice(0,24)||"Eclipse Player";
   if(nicknameInput)nicknameInput.value=committedDisplayName;
   const photoPreview=$("profilePhotoPreview"),photoFallback=$("profilePhotoFallback"),photoInput=$("profilePhotoInput"),photoZoom=$("profilePhotoZoom");let pendingPhoto=null;
   function displayPhoto(src){if(!photoPreview)return;if(src){photoPreview.src=src;photoPreview.classList.remove("hidden");if(photoFallback)photoFallback.classList.add("hidden");}else{photoPreview.removeAttribute("src");photoPreview.classList.add("hidden");if(photoFallback)photoFallback.classList.remove("hidden");}}
   displayPhoto(savedProfile.photo||"");
   function applyServerDisplayName(value){
-    const accepted=String(value||"").normalize("NFKC").replace(/\\s+/gu," ").trim().slice(0,24)||"Eclipse Player";
+    const accepted=String(value||"").normalize("NFKC").replace(/\s+/gu," ").trim().slice(0,24)||"Eclipse Player";
     committedDisplayName=accepted;
     if(nicknameInput)nicknameInput.value=accepted;
     const profile=readSavedProfile();profile.name=accepted;writeSavedProfile(profile);
@@ -1980,7 +1980,7 @@ const goalkeepers = [
   renderMatchSquadPicker();
   if($("connectServerBtn"))$("connectServerBtn").addEventListener("click",connectOnline);
   if($("saveNicknameBtn"))$("saveNicknameBtn").addEventListener("click",async()=>{
-    const name=String(nicknameInput?.value||"").normalize("NFKC").replace(/\\s+/gu," ").trim().slice(0,24);
+    const name=String(nicknameInput?.value||"").normalize("NFKC").replace(/\s+/gu," ").trim().slice(0,24);
     if(!nicknameInput||!name){setServerStatus("Enter a name first.");return;}
     if(onlineCfg.base&&onlineCfg.token){
       try{
