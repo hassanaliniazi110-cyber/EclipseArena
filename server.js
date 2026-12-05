@@ -829,7 +829,7 @@ app.get("/api/friends", auth, (req, res) => {
   res.json({ friends });
 });
 app.get("/api/players/search", auth, (req, res) => {
-  const query = cleanText(req.query?.q || "", 24).toLocaleLowerCase();
+  const query = cleanText(req.query?.q || "", 24).normalize("NFKC").replace(/\\s+/gu, " ").toLocaleLowerCase("en-US");
   if (query.length < 2) return res.status(400).json({ error: "Enter at least 2 letters to search." });
   const matches = [...players.values()]
     .filter(p => p.id !== req.player.id && p.profile.name.toLocaleLowerCase().includes(query))
@@ -840,10 +840,10 @@ app.get("/api/players/search", auth, (req, res) => {
 });
 app.post("/api/friends", auth,friendLimiter, (req, res) => {
   const requestedId = cleanText(req.body?.friendId, 24).toUpperCase();
-  const requestedName = cleanText(req.body?.friendName, 24).toLocaleLowerCase();
+  const requestedName = displayNameKey(req.body?.friendName);
   let friend = requestedId ? players.get(requestedId) : null;
   if (!friend && requestedName) {
-    const matches = [...players.values()].filter(p => p.id !== req.player.id && p.profile.name.toLocaleLowerCase() === requestedName);
+    const matches = [...players.values()].filter(p => p.id !== req.player.id && displayNameKey(p.profile.name) === requestedName);
     if (matches.length > 1) return res.status(409).json({ error: "More than one player has that name. Search and choose their player ID.", matches: matches.slice(0, 10).map(publicProfile) });
     friend = matches[0] || null;
   }
