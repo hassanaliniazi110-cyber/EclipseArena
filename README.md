@@ -90,3 +90,11 @@ After updating `server.js`, `script.js`, `index.html`, or `style.css`, redeploy 
 - Voucher purchases and draft picks are logged in the server audit trail.
 - Owner two-step verification uses the Base32 secret configured in the Wispbyte environment variable `APEX_ADMIN_2FA_SECRET`. Enter that same key manually into a TOTP authenticator app; Apex Strikers prompts for the current six-digit code during owner-only actions.
 - The opening cinematic now uses staggered letter fades and runs for about 8.35 seconds before fading away.
+
+## New gameplay systems in the feature branch
+
+- Training Ground drills are practice-only and do not award gems, XP, achievements, career progress, event rewards, or Division H2H rating.
+- Division H2H is a device-local AI ladder. Its rating and record are stored in the browser on that device; they are not a global or server-verified online ranking.
+- H2H match analysis displays locally tracked possession, shots, passing, tackles, and goalkeeper saves.
+- Player playstyles and formation fit now provide small gameplay modifiers. Formation chemistry does not change the displayed Team OVR.
+- Normal server-issued base game gems have a daily cap and a longer minimum session time. Event bonuses are separate. This does not make client-reported event outcomes cheat-proof or replace server-side match simulation.
