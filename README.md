@@ -98,3 +98,11 @@ After updating `server.js`, `script.js`, `index.html`, or `style.css`, redeploy 
 - H2H match analysis displays locally tracked possession, shots, passing, tackles, and goalkeeper saves.
 - Player playstyles and formation fit now provide small gameplay modifiers. Formation chemistry does not change the displayed Team OVR.
 - Normal server-issued base game gems have a daily cap and a longer minimum session time. Event bonuses are separate. This does not make client-reported event outcomes cheat-proof or replace server-side match simulation.
+
+## Unique player display names
+
+- The backend enforces unique player names across registered accounts. Name matching ignores letter case, normalizes compatible Unicode forms, and treats repeated spaces as one space.
+- A duplicate name is rejected when a player registers or changes their nickname. The website only saves an online nickname after the server accepts it.
+- Existing registered accounts with duplicate names are repaired at backend startup by adding a numbered suffix to later duplicates. The server returns the repaired name to the player's browser on reconnect.
+- Display-only historic leaderboard rows are given numbered suffixes when their old names collide, so each visible leaderboard entry has a distinct name.
+- A first-run default name of Eclipse Player is replaced with an available starter name when that placeholder is already in use.
