@@ -2977,9 +2977,10 @@ const goalkeepers = [
     youtubeLiveResults.hidden=true;
     if(term.length<2){$("youtubeAreaStatus").textContent="Enter at least 2 characters to search YouTube.";return;}
     const sequence=++youtubeSearchSequence;
+    if(!onlineCfg.base){$("youtubeAreaStatus").textContent="Live YouTube search needs the Apex Strikers backend URL in config.js. The built-in directory still works.";return;}
     $("youtubeAreaStatus").textContent="Searching YouTube…";
     try{
-      const response=await fetch(API_BASE+"/api/youtube/search?q="+encodeURIComponent(term),{headers:{"Accept":"application/json"}});
+      const response=await fetch(onlineCfg.base+"/api/youtube/search?q="+encodeURIComponent(term),{headers:{"Accept":"application/json"}});
       const payload=await response.json().catch(()=>({}));
       if(sequence!==youtubeSearchSequence)return;
       if(!response.ok)throw new Error(payload.error||"YouTube search could not be completed.");
