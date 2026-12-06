@@ -2866,7 +2866,8 @@ const goalkeepers = [
     const postComment=document.createElement("button");postComment.type="submit";postComment.textContent="POST COMMENT";postComment.style.cssText="justify-self:start;padding:10px 14px;border-radius:9px;border:1px solid #C7FF4A;background:#C7FF4A;color:#10150b;font-weight:800";
     commentForm.append(commentInput,postComment);
     panel.append(heading,status,connectGoogle,list,more,commentForm);
-    player.insertAdjacentElement("afterend",panel);
+    const playerWrap=player.closest(".youtube-player-wrap");
+    (playerWrap||player).insertAdjacentElement("afterend",panel);
     let currentVideo="",nextPageToken="",loading=false;
     const oauthResult=new URLSearchParams(location.search).get("youtubeOAuth");
     if(oauthResult==="connected")status.textContent="Google/YouTube account connected. You can now post comments.";
