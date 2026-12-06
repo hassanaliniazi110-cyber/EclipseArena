@@ -533,6 +533,59 @@ const youtubeCommentWriteLimiter = rateLimit({
   message: { error: "Too many comment attempts. Please wait a moment." }
 });
 
+// Public YouTube search. The API key stays on the backend and is never sent to browsers.
+app.get("/api/youtube/search", youtubeCommentsLimiter, async (req, res) => {
+  const query = String(req.query.q || "").trim();
+  if (query.length < 2 || query.length > 100) {
+    return res.status(400).json({ error: "Search must be between 2 and 100 characters." });
+  }
+  const apiKey = process.env.YOUTUBE_API_KEY;
+  if (!apiKey) {
+    return res.status(503).json({ error: "Live YouTube search is not configured. Add YOUTUBE_API_KEY to the backend environment." });
+  }
+  try {
+    const params = new URLSearchParams({
+      part: "snippet",
+      q: query,
+      type: "video",
+      maxResults: "12",
+      safeSearch: "moderate",
+      key: apiKey
+    });
+    const upstream = await fetch("https://www.googleapis.com/youtube/v3/search?" + params.toString(), {
+      headers: { "Accept": "application/json" },
+      signal: AbortSignal.timeout(10000)
+    });
+    const payload = await upstream.json().catch(() => ({}));
+    if (!upstream.ok) {
+      const reason = payload?.error?.errors?.[0]?.reason || "";
+      console.error("[YouTube search API]", upstream.status, reason || "request failed");
+      return res.status(upstream.status === 403 ? 403 : 502).json({
+        error: upstream.status === 403
+          ? "YouTube search was blocked. Check the API key restrictions, enabled API, and quota."
+          : "YouTube search is temporarily unavailable. Please try again."
+      });
+    }
+    const videos = (Array.isArray(payload.items) ? payload.items : []).flatMap(item => {
+      const id = String(item?.id?.videoId || "");
+      const snippet = item?.snippet || {};
+      if (!/^[A-Za-z0-9_-]{11}$/.test(id)) return [];
+      return [{
+        videoId: id,
+        title: String(snippet.title || "YouTube video").slice(0, 300),
+        channelTitle: String(snippet.channelTitle || "").slice(0, 150),
+        description: String(snippet.description || "").slice(0, 1000),
+        publishedAt: String(snippet.publishedAt || ""),
+        thumbnail: String(snippet.thumbnails?.medium?.url || snippet.thumbnails?.default?.url || "")
+      }];
+    });
+    return res.json({ videos });
+  } catch (error) {
+    console.error("[YouTube search request]", error.name || "Error");
+    return res.status(504).json({ error: "YouTube search timed out. Please try again." });
+  }
+});
+
 // Public, read-only comments endpoint. Keep YOUTUBE_API_KEY on the server, never in frontend files.
 app.get("/api/youtube/comments", youtubeCommentsLimiter, async (req, res) => {
   const videoId = String(req.query.videoId || "");
