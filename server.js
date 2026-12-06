@@ -702,6 +702,14 @@ app.post("/api/youtube/comments", auth, youtubeCommentWriteLimiter, async (req, 
     if (!upstream.ok) {
       const reason = result?.error?.errors?.[0]?.reason || result?.error?.status || "";
       console.error("[YouTube comment insert]", upstream.status, reason || "request failed");
+      if (reason === "ineligibleAccount") {
+        return res.status(403).json({
+          error: "YouTube says this account is not eligible to post comments. Account eligibility and supervision settings are controlled by YouTube and cannot be overridden by Apex Strikers."
+        });
+      }
+      if (reason === "commentsDisabled" || reason === "disabledComments") {
+        return res.status(403).json({ error: "Comments are disabled for this YouTube video." });
+      }
       return res.status(upstream.status === 403 ? 403 : 502).json({
         error: upstream.status === 403
           ? "YouTube did not allow this comment. Check the video's comment settings and your account permissions."
