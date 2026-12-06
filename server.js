@@ -536,6 +536,10 @@ const youtubeCommentWriteLimiter = rateLimit({
 // Public YouTube search. The API key stays on the backend and is never sent to browsers.
 app.get("/api/youtube/search", youtubeCommentsLimiter, async (req, res) => {
   const query = String(req.query.q || "").trim();
+  const searchType = String(req.query.type || "video");
+  if (!["video", "channel", "playlist"].includes(searchType)) {
+    return res.status(400).json({ error: "Search type must be video, channel, or playlist." });
+  }
   if (query.length < 2 || query.length > 100) {
     return res.status(400).json({ error: "Search must be between 2 and 100 characters." });
   }
@@ -547,7 +551,7 @@ app.get("/api/youtube/search", youtubeCommentsLimiter, async (req, res) => {
     const params = new URLSearchParams({
       part: "snippet",
       q: query,
-      type: "video",
+      type: searchType,
       maxResults: "12",
       safeSearch: "moderate",
       key: apiKey
@@ -566,20 +570,21 @@ app.get("/api/youtube/search", youtubeCommentsLimiter, async (req, res) => {
           : "YouTube search is temporarily unavailable. Please try again."
       });
     }
-    const videos = (Array.isArray(payload.items) ? payload.items : []).flatMap(item => {
-      const id = String(item?.id?.videoId || "");
+    const results = (Array.isArray(payload.items) ? payload.items : []).flatMap(item => {
+      const resourceId = String(item?.id?.[searchType === "video" ? "videoId" : searchType === "channel" ? "channelId" : "playlistId"] || "");
       const snippet = item?.snippet || {};
-      if (!/^[A-Za-z0-9_-]{11}$/.test(id)) return [];
+      if (!/^[A-Za-z0-9_-]{10,100}$/.test(resourceId)) return [];
       return [{
-        videoId: id,
-        title: String(snippet.title || "YouTube video").slice(0, 300),
+        kind: searchType,
+        resourceId,
+        title: String(snippet.title || (searchType === "channel" ? "YouTube channel" : searchType === "playlist" ? "YouTube playlist" : "YouTube video")).slice(0, 300),
         channelTitle: String(snippet.channelTitle || "").slice(0, 150),
         description: String(snippet.description || "").slice(0, 1000),
         publishedAt: String(snippet.publishedAt || ""),
         thumbnail: String(snippet.thumbnails?.medium?.url || snippet.thumbnails?.default?.url || "")
       }];
     });
-    return res.json({ videos });
+    return res.json({ results });
   } catch (error) {
     console.error("[YouTube search request]", error.name || "Error");
     return res.status(504).json({ error: "YouTube search timed out. Please try again." });
