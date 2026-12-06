@@ -2174,3 +2174,7 @@ html[data-device="ipad"] #shootBtn{display:none!important}
   .training-drill-card{min-height:145px}
   .match-analysis{padding:10px}
 }
+
+
+/* Footer legal links */
+.legal-links{display:flex;gap:14px;flex-wrap:wrap;align-items:center}.legal-links a{color:var(--lime,#c7ff4a);font-size:10px;font-weight:800;letter-spacing:.8px;text-decoration:none}.legal-links a:hover{text-decoration:underline}
