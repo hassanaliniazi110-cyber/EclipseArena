@@ -2991,6 +2991,9 @@ const goalkeepers = [
       videos.forEach(video=>{
         const card=document.createElement("article");
         card.className="youtube-channel-card";
+        if(video.thumbnail&&video.thumbnail.startsWith("https://i.ytimg.com/")){
+          const thumbnail=document.createElement("img");thumbnail.src=video.thumbnail;thumbnail.alt="";thumbnail.loading="lazy";thumbnail.referrerPolicy="no-referrer";thumbnail.style.cssText="display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:10px;margin-bottom:10px";card.appendChild(thumbnail);
+        }
         const title=document.createElement("h4");title.textContent=video.title||"YouTube video";
         const channel=document.createElement("p");channel.textContent=video.channelTitle||"";
         const description=document.createElement("p");description.textContent=video.description||"";
@@ -3031,11 +3034,12 @@ const goalkeepers = [
     const list=document.createElement("div");list.id="apexYouTubeCommentList";
     const more=document.createElement("button");more.type="button";more.textContent="LOAD MORE COMMENTS";more.hidden=true;more.style.cssText="margin-top:12px;padding:10px 14px;border-radius:9px;border:1px solid #C7FF4A;background:#10150b;color:#C7FF4A;font-weight:700";
     const connectGoogle=document.createElement("button");connectGoogle.type="button";connectGoogle.textContent="CONNECT YOUTUBE WITH GOOGLE";connectGoogle.style.cssText="margin:12px 10px 12px 0;padding:10px 14px;border-radius:9px;border:1px solid #C7FF4A;background:#10150b;color:#C7FF4A;font-weight:700";
+    const disconnectGoogle=document.createElement("button");disconnectGoogle.type="button";disconnectGoogle.textContent="DISCONNECT YOUTUBE";disconnectGoogle.style.cssText="margin:12px 10px 12px 0;padding:10px 14px;border-radius:9px;border:1px solid #6b725d;background:#10150b;color:#c8d0bd;font-weight:700";disconnectGoogle.hidden=true;
     const commentForm=document.createElement("form");commentForm.style.cssText="display:grid;gap:10px;margin-top:12px";
     const commentInput=document.createElement("textarea");commentInput.rows=3;commentInput.maxLength=10000;commentInput.placeholder="Write a YouTube comment…";commentInput.setAttribute("aria-label","YouTube comment");commentInput.style.cssText="width:100%;box-sizing:border-box;padding:12px;border:1px solid #34401c;border-radius:9px;background:#10150b;color:#f3f6ec;font:inherit;resize:vertical";
     const postComment=document.createElement("button");postComment.type="submit";postComment.textContent="POST COMMENT";postComment.style.cssText="justify-self:start;padding:10px 14px;border-radius:9px;border:1px solid #C7FF4A;background:#C7FF4A;color:#10150b;font-weight:800";
     commentForm.append(commentInput,postComment);
-    panel.append(heading,status,connectGoogle,list,more,commentForm);
+    panel.append(heading,status,connectGoogle,disconnectGoogle,list,more,commentForm);
     const playerWrap=player.closest(".youtube-player-wrap");
     (playerWrap||player).insertAdjacentElement("afterend",panel);
     let currentVideo="",nextPageToken="",loading=false;
@@ -3058,6 +3062,7 @@ const goalkeepers = [
       if(!onlineCfg.base||!onlineCfg.token)return;
       api("/api/youtube/oauth/status").then(data=>{
         connectGoogle.textContent=data.connected?"YOUTUBE ACCOUNT CONNECTED · CHANGE ACCOUNT":"CONNECT YOUTUBE WITH GOOGLE";
+        disconnectGoogle.hidden=!data.connected;
         commentInput.disabled=!data.connected;
         postComment.disabled=!data.connected;
         if(data.connected&&oauthResult!=="connected")status.textContent="YouTube account connected. Post a comment below.";
@@ -3068,6 +3073,18 @@ const goalkeepers = [
       connectGoogle.disabled=true;status.textContent="Opening Google authorization…";
       try{const data=await api("/api/youtube/oauth/start",{method:"POST"});if(!data.authorizationUrl)throw new Error("Google authorization URL was not returned.");location.href=data.authorizationUrl;}
       catch(error){status.textContent=error.message||"Could not start Google authorization.";connectGoogle.disabled=false;}
+    });
+    disconnectGoogle.addEventListener("click",async()=>{
+      if(!onlineCfg.base||!onlineCfg.token){status.textContent="Connect to your Apex Strikers account first.";return;}
+      disconnectGoogle.disabled=true;status.textContent="Disconnecting Google/YouTube…";
+      try{
+        await api("/api/youtube/oauth/disconnect",{method:"POST"});
+        disconnectGoogle.hidden=true;
+        connectGoogle.textContent="CONNECT YOUTUBE WITH GOOGLE";
+        commentInput.disabled=true;postComment.disabled=true;
+        status.textContent="Google/YouTube account disconnected and authorization revoked.";
+      }catch(error){status.textContent=error.message||"Could not disconnect Google/YouTube.";}
+      finally{disconnectGoogle.disabled=false;}
     });
     commentForm.addEventListener("submit",async event=>{
       event.preventDefault();
