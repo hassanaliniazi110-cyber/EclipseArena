@@ -707,6 +707,35 @@ app.get("/api/youtube/oauth/callback", async (req, res) => {
 app.get("/api/youtube/oauth/status", auth, (req, res) => {
   return res.json({ connected: Boolean(youtubeOAuthTokens[req.player.id]) });
 });
+
+app.post("/api/youtube/oauth/disconnect", auth, youtubeRequestLimiter, async (req, res) => {
+  const playerId = req.player.id;
+  const stored = youtubeOAuthTokens[playerId];
+  if (!stored) return res.json({ ok: true, connected: false });
+  if (!youtubeOAuthConfigured()) {
+    return res.status(503).json({ error: "Google OAuth is not configured on the backend." });
+  }
+  try {
+    const refreshToken = decryptYoutubeRefreshToken(stored);
+    const revokeResponse = await fetch("https://oauth2.googleapis.com/revoke", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json" },
+      body: new URLSearchParams({ token: refreshToken }),
+      signal: AbortSignal.timeout(10000)
+    });
+    if (!revokeResponse.ok) {
+      console.error("[YouTube OAuth revoke]", revokeResponse.status);
+      return res.status(502).json({ error: "Google could not revoke the connection right now. Please try again." });
+    }
+    delete youtubeOAuthTokens[playerId];
+    saveYoutubeOAuthTokens();
+    return res.json({ ok: true, connected: false });
+  } catch (error) {
+    console.error("[YouTube OAuth disconnect]", error.name || "Error");
+    return res.status(502).json({ error: "Could not disconnect Google/YouTube right now. Please try again." });
+  }
+});
+
 app.post("/api/youtube/comments", auth, youtubeCommentWriteLimiter, async (req, res) => {
   const videoId = String(req.body?.videoId || "").trim();
   const text = String(req.body?.text || "").trim();
