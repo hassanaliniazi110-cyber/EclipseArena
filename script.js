@@ -3043,6 +3043,7 @@ const goalkeepers = [
     const commentForm=document.createElement("form");commentForm.style.cssText="display:grid;gap:10px;margin-top:12px";
     const commentInput=document.createElement("textarea");commentInput.rows=3;commentInput.maxLength=10000;commentInput.placeholder="Write a YouTube comment…";commentInput.setAttribute("aria-label","YouTube comment");commentInput.style.cssText="width:100%;box-sizing:border-box;padding:12px;border:1px solid #34401c;border-radius:9px;background:#10150b;color:#f3f6ec;font:inherit;resize:vertical";
     const postComment=document.createElement("button");postComment.type="submit";postComment.textContent="POST COMMENT";postComment.style.cssText="justify-self:start;padding:10px 14px;border-radius:9px;border:1px solid #C7FF4A;background:#C7FF4A;color:#10150b;font-weight:800";
+    commentInput.disabled=true;postComment.disabled=true;
     commentForm.append(commentInput,postComment);
     panel.append(heading,status,connectGoogle,disconnectGoogle,list,more,commentForm);
     const playerWrap=player.closest(".youtube-player-wrap");
