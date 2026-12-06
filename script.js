@@ -2980,14 +2980,14 @@ const goalkeepers = [
     if(!onlineCfg.base){$("youtubeAreaStatus").textContent="Live YouTube search needs the Apex Strikers backend URL in config.js. The built-in directory still works.";return;}
     $("youtubeAreaStatus").textContent="Searching YouTube…";
     try{
-      const response=await fetch(onlineCfg.base+"/api/youtube/search?q="+encodeURIComponent(term),{headers:{"Accept":"application/json"}});
+      const response=await fetch(onlineCfg.base+"/api/youtube/search?q="+encodeURIComponent(term)+"&type="+encodeURIComponent($("youtubeSearchType")?.value||"video"),{headers:{"Accept":"application/json"}});
       const payload=await response.json().catch(()=>({}));
       if(sequence!==youtubeSearchSequence)return;
       if(!response.ok)throw new Error(payload.error||"YouTube search could not be completed.");
       const grid=$("youtubeLiveResultGrid");
       grid.replaceChildren();
-      const videos=Array.isArray(payload.videos)?payload.videos:[];
-      if(!videos.length){$("youtubeAreaStatus").textContent="No YouTube videos found for “"+term+"”.";return;}
+      const videos=Array.isArray(payload.results)?payload.results:[];
+      if(!videos.length){$("youtubeAreaStatus").textContent="No YouTube results found for “"+term+"”.";return;}
       videos.forEach(video=>{
         const card=document.createElement("article");
         card.className="youtube-channel-card";
@@ -2999,20 +2999,25 @@ const goalkeepers = [
         const description=document.createElement("p");description.textContent=video.description||"";
         description.className="youtube-channel-description";
         const actions=document.createElement("div");actions.className="youtube-channel-links";
-        const play=document.createElement("button");play.type="button";play.textContent="PLAY IN APEX";
-        play.addEventListener("click",()=>{
-          $("youtubeAreaPlayer").src="https://www.youtube-nocookie.com/embed/"+encodeURIComponent(video.videoId)+"?autoplay=1&rel=0";
-          $("youtubeAreaPlayer").scrollIntoView({behavior:"smooth",block:"center"});
-          if(typeof apexYouTubeActiveVideoHandler==="function")apexYouTubeActiveVideoHandler(video.videoId);
-          $("youtubeAreaStatus").textContent="Now playing: "+(video.title||"YouTube video");
-        });
-        const open=document.createElement("a");open.href="https://www.youtube.com/watch?v="+encodeURIComponent(video.videoId);open.target="_blank";open.rel="noopener noreferrer";open.textContent="OPEN ON YOUTUBE";
-        actions.append(play,open);
+        const open=document.createElement("a");
+        open.href=video.kind==="channel"?"https://www.youtube.com/channel/"+encodeURIComponent(video.resourceId):video.kind==="playlist"?"https://www.youtube.com/playlist?list="+encodeURIComponent(video.resourceId):"https://www.youtube.com/watch?v="+encodeURIComponent(video.resourceId);
+        open.target="_blank";open.rel="noopener noreferrer";open.textContent=video.kind==="channel"?"OPEN CHANNEL":video.kind==="playlist"?"OPEN PLAYLIST":"OPEN ON YOUTUBE";
+        if(video.kind==="video"){
+          const play=document.createElement("button");play.type="button";play.textContent="PLAY IN APEX";
+          play.addEventListener("click",()=>{
+            $("youtubeAreaPlayer").src="https://www.youtube-nocookie.com/embed/"+encodeURIComponent(video.resourceId)+"?autoplay=1&rel=0";
+            $("youtubeAreaPlayer").scrollIntoView({behavior:"smooth",block:"center"});
+            if(typeof apexYouTubeActiveVideoHandler==="function")apexYouTubeActiveVideoHandler(video.resourceId);
+            $("youtubeAreaStatus").textContent="Now playing: "+(video.title||"YouTube video");
+          });
+          actions.append(play);
+        }
+        actions.append(open);
         card.append(title,channel,description,actions);
         grid.appendChild(card);
       });
       youtubeLiveResults.hidden=false;
-      $("youtubeAreaStatus").textContent="Found "+videos.length+" videos on YouTube. Choose PLAY IN APEX or OPEN ON YOUTUBE.";
+      $("youtubeAreaStatus").textContent="Found "+videos.length+" YouTube results. Choose an action to continue.";
     }catch(error){
       if(sequence!==youtubeSearchSequence)return;
       $("youtubeAreaStatus").textContent=(error.message||"YouTube search failed.")+" You can still browse the built-in directory below.";
