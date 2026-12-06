@@ -2776,6 +2776,129 @@ const goalkeepers = [
     setArenaView("home");
     window.scrollTo({top:0,behavior:"auto"});
   }
+  let apexYouTubeIframePlayer = null;
+  let apexYouTubeIframePlayerReady = false;
+  let apexYouTubeIframeApiPromise = null;
+  let apexYouTubeActiveVideoHandler = null;
+
+  function reportApexYouTubeActiveVideo(playerApi) {
+    if (typeof apexYouTubeActiveVideoHandler !== "function") return;
+    let videoId = "";
+    try { videoId = String(playerApi?.getVideoData?.()?.video_id || ""); } catch (_) {}
+    apexYouTubeActiveVideoHandler(/^[A-Za-z0-9_-]{11}$/.test(videoId) ? videoId : "");
+  }
+
+  function initialiseApexYouTubeIframePlayer(YT) {
+    if (apexYouTubeIframePlayer || !YT || typeof YT.Player !== "function") return apexYouTubeIframePlayer;
+    const iframe = $("youtubeAreaPlayer");
+    if (!iframe) return null;
+    apexYouTubeIframePlayer = new YT.Player(iframe, {
+      events: {
+        onReady: event => {
+          apexYouTubeIframePlayer = event.target;
+          apexYouTubeIframePlayerReady = true;
+          reportApexYouTubeActiveVideo(event.target);
+        },
+        onStateChange: event => reportApexYouTubeActiveVideo(event.target)
+      }
+    });
+    return apexYouTubeIframePlayer;
+  }
+
+  function ensureApexYouTubeIframePlayer() {
+    if (window.YT && typeof window.YT.Player === "function") {
+      try { return Promise.resolve(initialiseApexYouTubeIframePlayer(window.YT)); }
+      catch (error) { return Promise.reject(error); }
+    }
+    if (apexYouTubeIframeApiPromise) return apexYouTubeIframeApiPromise;
+
+    apexYouTubeIframeApiPromise = new Promise((resolve, reject) => {
+      let settled = false;
+      let timeoutId = null;
+      const fail = error => {
+        if (settled) return;
+        settled = true;
+        if (timeoutId) window.clearTimeout(timeoutId);
+        apexYouTubeIframeApiPromise = null;
+        reject(error);
+      };
+      const previousReady = window.onYouTubeIframeAPIReady;
+      timeoutId = window.setTimeout(
+        () => fail(new Error("YouTube player controls could not be loaded.")),
+        15000
+      );
+      window.onYouTubeIframeAPIReady = function() {
+        try { if (typeof previousReady === "function") previousReady(); } catch (_) {}
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timeoutId);
+        try { resolve(initialiseApexYouTubeIframePlayer(window.YT)); }
+        catch (error) {
+          apexYouTubeIframeApiPromise = null;
+          reject(error);
+        }
+      };
+
+      let apiScript = document.querySelector('script[src="https://www.youtube.com/iframe_api"]');
+      if (!apiScript) {
+        apiScript = document.createElement("script");
+        apiScript.src = "https://www.youtube.com/iframe_api";
+        apiScript.async = true;
+        apiScript.onerror = () => fail(new Error("YouTube player controls could not be loaded."));
+        document.head.appendChild(apiScript);
+      }
+    });
+    return apexYouTubeIframeApiPromise;
+  }
+
+  function setApexYouTubePlayerSource(kind, id) {
+    const iframe = $("youtubeAreaPlayer");
+    if (!iframe) return;
+
+    if (kind === "clear") {
+      if (apexYouTubeIframePlayer && apexYouTubeIframePlayerReady) {
+        try { apexYouTubeIframePlayer.stopVideo(); } catch (_) {}
+      } else {
+        iframe.src = "about:blank";
+      }
+      if (typeof apexYouTubeActiveVideoHandler === "function") apexYouTubeActiveVideoHandler("");
+      return;
+    }
+
+    const validId = kind === "playlist"
+      ? /^[A-Za-z0-9_-]{10,100}$/.test(String(id || ""))
+      : /^[A-Za-z0-9_-]{11}$/.test(String(id || ""));
+    if (!validId) return;
+
+    if (apexYouTubeIframePlayer && apexYouTubeIframePlayerReady) {
+      try {
+        if (kind === "playlist") {
+          apexYouTubeIframePlayer.loadPlaylist({ list: id, listType: "playlist", index: 0 });
+        } else {
+          apexYouTubeIframePlayer.loadVideoById(id);
+        }
+        return;
+      } catch (_) {}
+    }
+
+    const embedUrl = kind === "playlist"
+      ? new URL("https://www.youtube-nocookie.com/embed/videoseries")
+      : new URL("https://www.youtube-nocookie.com/embed/" + encodeURIComponent(id));
+    if (kind === "playlist") embedUrl.searchParams.set("list", id);
+    embedUrl.searchParams.set("rel", "0");
+    embedUrl.searchParams.set("playsinline", "1");
+    embedUrl.searchParams.set("enablejsapi", "1");
+    embedUrl.searchParams.set("origin", location.origin);
+    iframe.src = embedUrl.toString();
+
+    if (typeof apexYouTubeActiveVideoHandler === "function") {
+      apexYouTubeActiveVideoHandler(kind === "video" ? id : "");
+    }
+    ensureApexYouTubeIframePlayer().catch(error => {
+      console.warn("[YouTube player API]", error.message || "Could not load player controls.");
+    });
+  }
+
   function setYouTubePlaybackStatus(message,url){
     const status=$("youtubeAreaStatus");status.textContent=message;
     const link=document.createElement("a");link.href=url;link.target="_blank";link.rel="noopener noreferrer";link.textContent="Open on YouTube";
@@ -2784,15 +2907,15 @@ const goalkeepers = [
   function playChannelPlaylist(channel){
     const player=$("youtubeAreaPlayer");
     if(channel.videoId){
-      player.src="https://www.youtube-nocookie.com/embed/"+encodeURIComponent(channel.videoId)+"?rel=0";
+      setApexYouTubePlayerSource("video",channel.videoId);
       setYouTubePlaybackStatus("Loading a video from "+channel.name+" inside Apex Strikers. YouTube may block embedding for some videos.","https://www.youtube.com/watch?v="+channel.videoId);
       $("youtubeVideoUrl").value="https://www.youtube.com/watch?v="+channel.videoId;
     }else if(channel.playlist){
-      player.src="https://www.youtube-nocookie.com/embed/videoseries?list="+encodeURIComponent(channel.playlist)+"&rel=0";
-      setYouTubePlaybackStatus("Loading "+channel.name+" uploads playlist inside Apex Strikers. YouTube determines whether the playlist can be embedded here.","https://www.youtube.com/playlist?list="+channel.playlist);
+      setApexYouTubePlayerSource("playlist",channel.playlist);
+      setYouTubePlaybackStatus("Loading "+channel.name+" uploads playlist inside Apex Strikers. Comments will follow the video currently playing.","https://www.youtube.com/playlist?list="+channel.playlist);
       $("youtubeVideoUrl").value="https://www.youtube.com/playlist?list="+channel.playlist;
     }else{
-      player.src="about:blank";
+      setApexYouTubePlayerSource("clear");
       $("youtubeAreaStatus").textContent=channel.name+" does not have an in-game video or uploads playlist configured yet.";
       $("youtubeVideoUrl").value="";
     }
@@ -2848,7 +2971,7 @@ const goalkeepers = [
   $("youtubeSearchForm").addEventListener("submit",e=>{e.preventDefault();youtubeSearch($("youtubeSearchInput").value);});
   $("youtubeSearchInput").addEventListener("input",renderYouTubeChannels);
   document.querySelectorAll("[data-youtube-search]").forEach(b=>b.addEventListener("click",()=>youtubeSearch(b.dataset.youtubeSearch)));
-  // Read-only YouTube comments panel: comments are fetched through the backend so the API key stays private.
+  // YouTube comments panel: follow the active video, including videos played from a playlist.
   (function setupYouTubeComments(){
     const player=$("youtubeAreaPlayer");
     if(!player||!player.parentNode)return;
@@ -2857,7 +2980,7 @@ const goalkeepers = [
     panel.setAttribute("aria-live","polite");
     panel.style.cssText="margin-top:16px;padding:16px;border:1px solid #34401c;border-radius:14px;background:#080b06;color:#f3f6ec";
     const heading=document.createElement("h3");heading.textContent="YOUTUBE COMMENTS";heading.style.cssText="margin:0 0 8px;color:#C7FF4A";
-    const status=document.createElement("p");status.textContent="Play a single YouTube video to load its comments.";status.style.cssText="font-size:14px;opacity:.85";
+    const status=document.createElement("p");status.textContent="Play a video or start a playlist to load comments for the current video.";status.style.cssText="font-size:14px;opacity:.85";
     const list=document.createElement("div");list.id="apexYouTubeCommentList";
     const more=document.createElement("button");more.type="button";more.textContent="LOAD MORE COMMENTS";more.hidden=true;more.style.cssText="margin-top:12px;padding:10px 14px;border-radius:9px;border:1px solid #C7FF4A;background:#10150b;color:#C7FF4A;font-weight:700";
     const connectGoogle=document.createElement("button");connectGoogle.type="button";connectGoogle.textContent="CONNECT YOUTUBE WITH GOOGLE";connectGoogle.style.cssText="margin:12px 10px 12px 0;padding:10px 14px;border-radius:9px;border:1px solid #C7FF4A;background:#10150b;color:#C7FF4A;font-weight:700";
@@ -2869,6 +2992,17 @@ const goalkeepers = [
     const playerWrap=player.closest(".youtube-player-wrap");
     (playerWrap||player).insertAdjacentElement("afterend",panel);
     let currentVideo="",nextPageToken="",loading=false;
+    apexYouTubeActiveVideoHandler = videoId => {
+      if (/^[A-Za-z0-9_-]{11}$/.test(String(videoId || ""))) {
+        if (videoId !== currentVideo) load(videoId);
+        return;
+      }
+      currentVideo = "";
+      nextPageToken = "";
+      list.replaceChildren();
+      more.hidden = true;
+      status.textContent = "Play a video in the playlist to load its YouTube comments here.";
+    };
     const oauthResult=new URLSearchParams(location.search).get("youtubeOAuth");
     if(oauthResult==="connected")status.textContent="Google/YouTube account connected. You can now post comments.";
     else if(oauthResult==="cancelled")status.textContent="Google sign-in was cancelled.";
@@ -2934,17 +3068,7 @@ const goalkeepers = [
       finally{loading=false;}
     }
     more.addEventListener("click",()=>{if(currentVideo&&nextPageToken)load(currentVideo,true);});
-    function syncFromPlayer(){
-      const src=player.getAttribute("src")||"";
-      let url;try{url=new URL(src,location.href);}catch(_){return;}
-      const match=url.pathname.match(/\/embed\/([a-zA-Z0-9_-]{11})/);
-      if(match&&match[1]!==currentVideo)load(match[1]);
-      else if(/\/embed\/videoseries/.test(url.pathname)){
-        currentVideo="";nextPageToken="";list.replaceChildren();more.hidden=true;status.textContent="Comments are shown for single videos, not an entire playlist. Open a video directly to view its comments.";
-      }
-    }
-    new MutationObserver(syncFromPlayer).observe(player,{attributes:true,attributeFilter:["src"]});
-    syncFromPlayer();
+
   })();
 
   $("youtubeWatchForm").addEventListener("submit",e=>{
@@ -2976,10 +3100,10 @@ const goalkeepers = [
       }
     }catch(_){status.textContent="That link doesn't look valid. Paste a full YouTube video, playlist, or channel URL.";return;}
     if(videoId&&/^[a-zA-Z0-9_-]{11}$/.test(videoId)){
-      player.src="https://www.youtube-nocookie.com/embed/"+encodeURIComponent(videoId)+"?rel=0";
+      setApexYouTubePlayerSource("video",videoId);
       setYouTubePlaybackStatus("Loading video inside YouTube Area. YouTube may block embedded playback.","https://www.youtube.com/watch?v="+videoId);
     }else if(playlistId&&/^[a-zA-Z0-9_-]+$/.test(playlistId)){
-      player.src="https://www.youtube-nocookie.com/embed/videoseries?list="+encodeURIComponent(playlistId)+"&rel=0";
+      setApexYouTubePlayerSource("playlist",playlistId);
       setYouTubePlaybackStatus("Loading playlist inside YouTube Area. Some playlists may block embedded playback.","https://www.youtube.com/playlist?list="+playlistId);
     }else if(channelHandle||channelId){
       const cleanHandle=(channelHandle||"").replace(/^@/,"");
@@ -2989,14 +3113,14 @@ const goalkeepers = [
       });
       if(matchedChannel&&(matchedChannel.playlist||matchedChannel.videoId)){
         if(matchedChannel.playlist){
-          player.src="https://www.youtube-nocookie.com/embed/videoseries?list="+encodeURIComponent(matchedChannel.playlist)+"&rel=0";
+          setApexYouTubePlayerSource("playlist",matchedChannel.playlist);
           status.textContent="Loading "+matchedChannel.name+"'s channel uploads playlist inside Apex Strikers. YouTube may restrict embedded playback.";
         }else{
-          player.src="https://www.youtube-nocookie.com/embed/"+encodeURIComponent(matchedChannel.videoId)+"?rel=0";
+          setApexYouTubePlayerSource("video",matchedChannel.videoId);
           status.textContent="This channel has a video configured, so that video is loading inside Apex Strikers.";
         }
       }else{
-        player.src="about:blank";
+        setApexYouTubePlayerSource("clear");
         status.textContent="YouTube does not allow a full channel page to play inside an embedded player. For this channel, paste its uploads playlist URL instead, or open the channel on YouTube.";
         const openLink=document.createElement("a");
         openLink.href=normalizedUrl||("https://www.youtube.com/@"+cleanHandle);
