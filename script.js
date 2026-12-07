@@ -3045,7 +3045,30 @@ const goalkeepers = [
     const postComment=document.createElement("button");postComment.type="submit";postComment.textContent="POST COMMENT";postComment.style.cssText="justify-self:start;padding:10px 14px;border-radius:9px;border:1px solid #C7FF4A;background:#C7FF4A;color:#10150b;font-weight:800";
     commentInput.disabled=true;postComment.disabled=true;
     commentForm.append(commentInput,postComment);
-    panel.append(heading,status,connectGoogle,disconnectGoogle,list,more,commentForm);
+    const actionsForm=document.createElement("form");actionsForm.style.cssText="display:grid;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid #34401c";
+    const actionSelect=document.createElement("select");actionSelect.setAttribute("aria-label","YouTube account action");actionSelect.style.cssText="padding:10px;border-radius:8px;background:#10150b;color:#f3f6ec;border:1px solid #34401c";
+    [["like","Like current video"],["unlike","Remove like from current video"],["subscribe","Subscribe to channel"],["unsubscribe","Unsubscribe (subscription ID)"],["createPlaylist","Create private playlist"],["addToPlaylist","Add current video to playlist"],["removeFromPlaylist","Remove playlist item (item ID)"]].forEach(([v,t])=>{const o=document.createElement("option");o.value=v;o.textContent=t;actionSelect.appendChild(o);});
+    const actionTarget=document.createElement("input");actionTarget.placeholder="Channel ID / subscription ID / playlist ID";actionTarget.setAttribute("aria-label","YouTube target ID");actionTarget.style.cssText="padding:10px;border-radius:8px;background:#10150b;color:#f3f6ec;border:1px solid #34401c";
+    const actionTitle=document.createElement("input");actionTitle.placeholder="Playlist title (for create)";actionTitle.setAttribute("aria-label","New playlist title");actionTitle.style.cssText=actionTarget.style.cssText;
+    const actionButton=document.createElement("button");actionButton.type="submit";actionButton.textContent="RUN YOUTUBE ACTION";actionButton.style.cssText="justify-self:start;padding:10px 14px;border-radius:9px;border:1px solid #C7FF4A;background:#C7FF4A;color:#10150b;font-weight:800";
+    actionsForm.append(actionSelect,actionTarget,actionTitle,actionButton);
+    actionSelect.addEventListener("change",()=>{actionTarget.hidden=["like","unlike","createPlaylist"].includes(actionSelect.value);actionTitle.hidden=actionSelect.value!=="createPlaylist";});
+    actionSelect.dispatchEvent(new Event("change"));
+    actionsForm.addEventListener("submit",async event=>{
+      event.preventDefault();
+      if(!onlineCfg.base||!onlineCfg.token){status.textContent="Sign in to Apex Strikers and connect YouTube first.";return;}
+      const action=actionSelect.value, target=actionTarget.value.trim();
+      const payload={action};
+      if(["like","unlike","addToPlaylist","removeFromPlaylist"].includes(action)){if(!currentVideo){status.textContent="Load a video first.";return;}payload.videoId=currentVideo;}
+      if(["subscribe","unsubscribe"].includes(action)){if(!target){status.textContent="Enter the channel ID or subscription ID.";return;}if(action==="subscribe")payload.channelId=target;else payload.subscriptionId=target;}
+      if(["addToPlaylist","removeFromPlaylist"].includes(action)){if(!target){status.textContent="Enter the playlist ID or playlist item ID.";return;}if(action==="addToPlaylist")payload.playlistId=target;else payload.playlistItemId=target;}
+      if(action==="createPlaylist"){payload.title=actionTitle.value.trim();if(!payload.title){status.textContent="Enter a playlist title.";return;}}
+      actionButton.disabled=true;status.textContent="Sending action to YouTube…";
+      try{const result=await api("/api/youtube/actions",{method:"POST",body:JSON.stringify(payload)});status.textContent=action==="createPlaylist"&&result.result?.id?"Private playlist created. ID: "+result.result.id:"YouTube action completed.";}
+      catch(error){status.textContent=error.message||"YouTube action failed.";}
+      finally{actionButton.disabled=false;}
+    });
+    panel.append(heading,status,connectGoogle,disconnectGoogle,list,more,commentForm,actionsForm);
     const playerWrap=player.closest(".youtube-player-wrap");
     (playerWrap||player).insertAdjacentElement("afterend",panel);
     let currentVideo="",nextPageToken="",loading=false;
