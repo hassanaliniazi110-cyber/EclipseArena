@@ -33,7 +33,7 @@
       <div class="launch-feature-row"><span>⚡ CINEMATIC MATCHES</span><span>✦ PLAYER COLLECTION</span><span>◈ GLOBAL COMPETITION</span></div>
     </div>
     <div class="launch-bottom"><div class="launch-status"><span class="launch-live-dot"></span><span>PREPARING THE ARENA</span><b>READY WHEN YOU ARE</b></div><div class="intro-progress launch-progress"><span></span></div>
-      <div class="launch-footer"><span>YOUR PITCH. YOUR MOMENT.</span><span style="display:inline-block;padding:10px 18px;border:1px solid #c7ff4a;border-radius:999px;background:rgba(199,255,74,.12);color:#c7ff4a;font-size:clamp(12px,1.5vw,16px);font-weight:800;letter-spacing:.12em;text-shadow:0 0 14px rgba(199,255,74,.35)">CREATED BY HASSAN ALI</span><button class="intro-skip-btn" type="button" onclick="this.closest('.intro-splash').classList.add('intro-skipped')">SKIP INTRO <b>↗</b></button><span>APEX STRIKERS ©</span></div>
+      <div class="launch-footer"><span>YOUR PITCH. YOUR MOMENT.</span><button class="intro-skip-btn" type="button" onclick="this.closest('.intro-splash').classList.add('intro-skipped')">SKIP INTRO <b>↗</b></button><span>APEX STRIKERS ©</span></div>
     </div>
   </div>
   <div class="app-shell">
@@ -323,8 +323,8 @@
           <div class="youtube-panel-heading"><span class="music-note">▶</span><div><p class="eyebrow">EXPLORE THE WORLD</p><h3>Find your next <em>watch.</em></h3></div></div>
           <p class="youtube-help">Browse FC Mobile, Roblox, Minecraft, football and other channels. Save favourites, open channels on YouTube, play supported playlists inside the game, and read or post comments for the video currently playing.</p>
           <form id="youtubeSearchForm" class="youtube-search-form">
-            <label class="music-label" for="youtubeSearchInput">SEARCH THE IN-GAME CHANNEL DIRECTORY</label>
-            <div class="youtube-search-row"><input id="youtubeSearchInput" class="music-select" type="search" placeholder="Search football, gaming, science, music..." autocomplete="off"><button class="music-play-btn" type="submit">SEARCH</button></div>
+            <label class="music-label" for="youtubeSearchInput">SEARCH YOUTUBE VIDEOS, CHANNELS & PLAYLISTS</label>
+            <div class="youtube-search-row"><input id="youtubeSearchInput" class="music-select" type="search" placeholder="Search football, gaming, science, music..." autocomplete="off"><select id="youtubeSearchType" class="music-select" aria-label="YouTube result type"><option value="video">Videos</option><option value="channel">Channels</option><option value="playlist">Playlists</option></select><button class="music-play-btn" type="submit">SEARCH</button></div>
           </form>
           <div class="youtube-quick-searches" aria-label="Popular search topics">
             <button type="button" data-youtube-search="football">Football</button>
