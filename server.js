@@ -750,7 +750,9 @@ app.post("/api/youtube/actions", auth, youtubeCommentWriteLimiter, async (req, r
   const title = String(req.body?.title || "").trim().slice(0, 150);
   const allowed = ["like", "unlike", "subscribe", "unsubscribe", "createPlaylist", "addToPlaylist", "removeFromPlaylist"];
   if (!allowed.includes(action)) return res.status(400).json({ error: "Unsupported YouTube action." });
-  if (["like", "unlike", "addToPlaylist", "removeFromPlaylist"].includes(action) && !/^[A-Za-z0-9_-]{11}$/.test(videoId)) return res.status(400).json({ error: "A valid video ID is required." });
+  if (["like", "unlike", "addToPlaylist"].includes(action) && !/^[A-Za-z0-9_-]{11}$/.test(videoId)) return res.status(400).json({ error: "A valid video ID is required." });
+  if (action === "unsubscribe" && !/^[A-Za-z0-9_-]{10,}$/.test(String(req.body?.subscriptionId || ""))) return res.status(400).json({ error: "A valid subscription ID is required." });
+  if (action === "removeFromPlaylist" && !/^[A-Za-z0-9_-]{10,}$/.test(String(req.body?.playlistItemId || ""))) return res.status(400).json({ error: "A valid playlist item ID is required." });
   if (["subscribe", "unsubscribe"].includes(action) && !/^[A-Za-z0-9_-]{24}$/.test(channelId)) return res.status(400).json({ error: "A valid YouTube channel ID is required." });
   if (["addToPlaylist", "removeFromPlaylist"].includes(action) && !/^[A-Za-z0-9_-]{10,}$/.test(playlistId)) return res.status(400).json({ error: "A valid playlist ID is required." });
   if (action === "createPlaylist" && !title) return res.status(400).json({ error: "Enter a playlist title." });
