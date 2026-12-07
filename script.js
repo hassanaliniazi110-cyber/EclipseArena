@@ -3045,30 +3045,52 @@ const goalkeepers = [
     const postComment=document.createElement("button");postComment.type="submit";postComment.textContent="POST COMMENT";postComment.style.cssText="justify-self:start;padding:10px 14px;border-radius:9px;border:1px solid #C7FF4A;background:#C7FF4A;color:#10150b;font-weight:800";
     commentInput.disabled=true;postComment.disabled=true;
     commentForm.append(commentInput,postComment);
-    const actionsForm=document.createElement("form");actionsForm.style.cssText="display:grid;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid #34401c";
-    const actionSelect=document.createElement("select");actionSelect.setAttribute("aria-label","YouTube account action");actionSelect.style.cssText="padding:10px;border-radius:8px;background:#10150b;color:#f3f6ec;border:1px solid #34401c";
-    [["like","Like current video"],["unlike","Remove like from current video"],["subscribe","Subscribe to channel"],["unsubscribe","Unsubscribe (subscription ID)"],["createPlaylist","Create private playlist"],["addToPlaylist","Add current video to playlist"],["removeFromPlaylist","Remove playlist item (item ID)"]].forEach(([v,t])=>{const o=document.createElement("option");o.value=v;o.textContent=t;actionSelect.appendChild(o);});
-    const actionTarget=document.createElement("input");actionTarget.placeholder="Channel ID / subscription ID / playlist ID";actionTarget.setAttribute("aria-label","YouTube target ID");actionTarget.style.cssText="padding:10px;border-radius:8px;background:#10150b;color:#f3f6ec;border:1px solid #34401c";
-    const actionTitle=document.createElement("input");actionTitle.placeholder="Playlist title (for create)";actionTitle.setAttribute("aria-label","New playlist title");actionTitle.style.cssText=actionTarget.style.cssText;
-    const actionButton=document.createElement("button");actionButton.type="submit";actionButton.textContent="RUN YOUTUBE ACTION";actionButton.style.cssText="justify-self:start;padding:10px 14px;border-radius:9px;border:1px solid #C7FF4A;background:#C7FF4A;color:#10150b;font-weight:800";
-    actionsForm.append(actionSelect,actionTarget,actionTitle,actionButton);
-    actionSelect.addEventListener("change",()=>{actionTarget.hidden=["like","unlike","createPlaylist"].includes(actionSelect.value);actionTitle.hidden=actionSelect.value!=="createPlaylist";});
-    actionSelect.dispatchEvent(new Event("change"));
-    actionsForm.addEventListener("submit",async event=>{
-      event.preventDefault();
-      if(!onlineCfg.base||!onlineCfg.token){status.textContent="Sign in to Apex Strikers and connect YouTube first.";return;}
-      const action=actionSelect.value, target=actionTarget.value.trim();
-      const payload={action};
-      if(["like","unlike","addToPlaylist","removeFromPlaylist"].includes(action)){if(!currentVideo){status.textContent="Load a video first.";return;}payload.videoId=currentVideo;}
-      if(["subscribe","unsubscribe"].includes(action)){if(!target){status.textContent="Enter the channel ID or subscription ID.";return;}if(action==="subscribe")payload.channelId=target;else payload.subscriptionId=target;}
-      if(["addToPlaylist","removeFromPlaylist"].includes(action)){if(!target){status.textContent="Enter the playlist ID or playlist item ID.";return;}if(action==="addToPlaylist")payload.playlistId=target;else payload.playlistItemId=target;}
-      if(action==="createPlaylist"){payload.title=actionTitle.value.trim();if(!payload.title){status.textContent="Enter a playlist title.";return;}}
-      actionButton.disabled=true;status.textContent="Sending action to YouTube…";
-      try{const result=await api("/api/youtube/actions",{method:"POST",body:JSON.stringify(payload)});status.textContent=action==="createPlaylist"&&result.result?.id?"Private playlist created. ID: "+result.result.id:"YouTube action completed.";}
-      catch(error){status.textContent=error.message||"YouTube action failed.";}
-      finally{actionButton.disabled=false;}
-    });
-    panel.append(heading,status,connectGoogle,disconnectGoogle,list,more,commentForm,actionsForm);
+    const actionArea=document.createElement("div");actionArea.style.cssText="display:grid;gap:12px;margin-top:16px;padding-top:14px;border-top:1px solid #34401c";
+    const actionHeading=document.createElement("h3");actionHeading.textContent="YOUTUBE ACCOUNT TOOLS";actionHeading.style.cssText="margin:0;color:#C7FF4A";
+    const selectedVideo=document.createElement("p");selectedVideo.textContent="Choose a video from Search Results and press PLAY IN APEX to enable video actions.";selectedVideo.style.cssText="margin:0;font-size:13px;opacity:.8";
+    const actionStatus=document.createElement("p");actionStatus.setAttribute("aria-live","polite");actionStatus.style.cssText="margin:0;font-size:13px;opacity:.9";
+    let selectedVideoId="";
+    function makeActionCard(title,description){
+      const card=document.createElement("section");card.style.cssText="display:grid;gap:8px;padding:12px;border:1px solid #34401c;border-radius:10px;background:#0d1109";
+      const h=document.createElement("h4");h.textContent=title;h.style.cssText="margin:0;color:#C7FF4A";
+      const p=document.createElement("p");p.textContent=description;p.style.cssText="margin:0;font-size:13px;opacity:.8";
+      card.append(h,p);actionArea.appendChild(card);return card;
+    }
+    function makeField(placeholder,label){
+      const input=document.createElement("input");input.placeholder=placeholder;input.setAttribute("aria-label",label);input.style.cssText="width:100%;box-sizing:border-box;padding:10px;border-radius:8px;background:#10150b;color:#f3f6ec;border:1px solid #34401c";return input;
+    }
+    function makeButton(label){
+      const button=document.createElement("button");button.type="button";button.textContent=label;button.style.cssText="justify-self:start;padding:9px 12px;border-radius:8px;border:1px solid #C7FF4A;background:#C7FF4A;color:#10150b;font-weight:800";return button;
+    }
+    async function runAction(action,payload,button){
+      if(!onlineCfg.base||!onlineCfg.token){actionStatus.textContent="Sign in to Apex Strikers first.";return;}
+      button.disabled=true;actionStatus.textContent="Sending request to YouTube…";
+      try{const result=await api("/api/youtube/actions",{method:"POST",body:JSON.stringify({action,...payload})});actionStatus.textContent=action==="createPlaylist"&&result.result?.id?"Private playlist created. Playlist ID: "+result.result.id:"YouTube action completed.";}
+      catch(error){actionStatus.textContent=error.message||"YouTube action failed.";}
+      finally{button.disabled=false;}
+    }
+    const videoCard=makeActionCard("VIDEO ACTIONS","Choose a search result and play it in Apex Strikers first.");
+    const likeBtn=makeButton("LIKE VIDEO"),unlikeBtn=makeButton("REMOVE LIKE");
+    likeBtn.addEventListener("click",()=>selectedVideoId?runAction("like",{videoId:selectedVideoId},likeBtn):(actionStatus.textContent="Select a video from search results first."));
+    unlikeBtn.addEventListener("click",()=>selectedVideoId?runAction("unlike",{videoId:selectedVideoId},unlikeBtn):(actionStatus.textContent="Select a video from search results first."));
+    videoCard.append(likeBtn,unlikeBtn);
+    const subscribeCard=makeActionCard("SUBSCRIBE TO A CHANNEL","Paste a channel ID here. This field is only for channel subscriptions.");
+    const channelIdInput=makeField("YouTube channel ID","Channel ID"),subscribeBtn=makeButton("SUBSCRIBE");
+    subscribeBtn.addEventListener("click",()=>runAction("subscribe",{channelId:channelIdInput.value.trim()},subscribeBtn));subscribeCard.append(channelIdInput,subscribeBtn);
+    const unsubscribeCard=makeActionCard("UNSUBSCRIBE","Paste the subscription ID for the subscription you want to remove.");
+    const subscriptionIdInput=makeField("YouTube subscription ID","Subscription ID"),unsubscribeBtn=makeButton("UNSUBSCRIBE");
+    unsubscribeBtn.addEventListener("click",()=>runAction("unsubscribe",{subscriptionId:subscriptionIdInput.value.trim()},unsubscribeBtn));unsubscribeCard.append(subscriptionIdInput,unsubscribeBtn);
+    const createCard=makeActionCard("CREATE A PLAYLIST","Create a private playlist in your connected YouTube account.");
+    const playlistTitleInput=makeField("New playlist title","Playlist title"),createPlaylistBtn=makeButton("CREATE PRIVATE PLAYLIST");
+    createPlaylistBtn.addEventListener("click",()=>runAction("createPlaylist",{title:playlistTitleInput.value.trim()},createPlaylistBtn));createCard.append(playlistTitleInput,createPlaylistBtn);
+    const addCard=makeActionCard("ADD CURRENT VIDEO TO A PLAYLIST","Select a video above, then enter the destination playlist ID.");
+    const destinationPlaylistInput=makeField("Destination playlist ID","Destination playlist ID"),addToPlaylistBtn=makeButton("ADD VIDEO");
+    addToPlaylistBtn.addEventListener("click",()=>selectedVideoId?runAction("addToPlaylist",{videoId:selectedVideoId,playlistId:destinationPlaylistInput.value.trim()},addToPlaylistBtn):(actionStatus.textContent="Select a video from search results first."));addCard.append(destinationPlaylistInput,addToPlaylistBtn);
+    const removeCard=makeActionCard("REMOVE A VIDEO FROM A PLAYLIST","Enter the playlist-item ID (not the playlist ID).");
+    const playlistItemInput=makeField("Playlist item ID","Playlist item ID"),removeItemBtn=makeButton("REMOVE VIDEO");
+    removeItemBtn.addEventListener("click",()=>runAction("removeFromPlaylist",{playlistItemId:playlistItemInput.value.trim()},removeItemBtn));removeCard.append(playlistItemInput,removeItemBtn);
+    actionArea.prepend(actionHeading,selectedVideo,actionStatus);
+    panel.append(heading,status,connectGoogle,disconnectGoogle,list,more,commentForm,actionArea);
     const playerWrap=player.closest(".youtube-player-wrap");
     (playerWrap||player).insertAdjacentElement("afterend",panel);
     let currentVideo="",nextPageToken="",loading=false;
