@@ -741,6 +741,64 @@ app.post("/api/youtube/oauth/disconnect", auth, youtubeRequestLimiter, async (re
   }
 });
 
+// Account actions use the linked player's own OAuth token. Never accept access tokens from the browser.
+app.post("/api/youtube/actions", auth, youtubeCommentWriteLimiter, async (req, res) => {
+  const action = String(req.body?.action || "");
+  const videoId = String(req.body?.videoId || "").trim();
+  const channelId = String(req.body?.channelId || "").trim();
+  const playlistId = String(req.body?.playlistId || "").trim();
+  const title = String(req.body?.title || "").trim().slice(0, 150);
+  const allowed = ["like", "unlike", "subscribe", "unsubscribe", "createPlaylist", "addToPlaylist", "removeFromPlaylist"];
+  if (!allowed.includes(action)) return res.status(400).json({ error: "Unsupported YouTube action." });
+  if (["like", "unlike", "addToPlaylist", "removeFromPlaylist"].includes(action) && !/^[A-Za-z0-9_-]{11}$/.test(videoId)) return res.status(400).json({ error: "A valid video ID is required." });
+  if (["subscribe", "unsubscribe"].includes(action) && !/^[A-Za-z0-9_-]{24}$/.test(channelId)) return res.status(400).json({ error: "A valid YouTube channel ID is required." });
+  if (["addToPlaylist", "removeFromPlaylist"].includes(action) && !/^[A-Za-z0-9_-]{10,}$/.test(playlistId)) return res.status(400).json({ error: "A valid playlist ID is required." });
+  if (action === "createPlaylist" && !title) return res.status(400).json({ error: "Enter a playlist title." });
+  const stored = youtubeOAuthTokens[req.player.id];
+  if (!stored) return res.status(409).json({ error: "Connect your Google/YouTube account first." });
+  if (!youtubeOAuthConfigured()) return res.status(503).json({ error: "Google OAuth is not configured on the backend." });
+  try {
+    const refreshResponse = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json" },
+      body: new URLSearchParams({ client_id: process.env.YOUTUBE_OAUTH_CLIENT_ID, client_secret: process.env.YOUTUBE_OAUTH_CLIENT_SECRET, refresh_token: decryptYoutubeRefreshToken(stored), grant_type: "refresh_token" }),
+      signal: AbortSignal.timeout(10000)
+    });
+    const refreshed = await refreshResponse.json().catch(() => ({}));
+    if (!refreshResponse.ok || !refreshed.access_token) {
+      if (refreshed.error === "invalid_grant") { delete youtubeOAuthTokens[req.player.id]; saveYoutubeOAuthTokens(); }
+      return res.status(409).json({ error: "Your Google authorization expired or was revoked. Reconnect YouTube." });
+    }
+    const headers = { Authorization: "Bearer " + refreshed.access_token, Accept: "application/json", "Content-Type": "application/json" };
+    let url, method = "POST", body;
+    if (action === "like" || action === "unlike") {
+      url = "https://www.googleapis.com/youtube/v3/videos/rate?id=" + encodeURIComponent(videoId) + "&rating=" + (action === "like" ? "like" : "none");
+      method = "POST"; body = undefined;
+    } else if (action === "subscribe" || action === "unsubscribe") {
+      url = "https://www.googleapis.com/youtube/v3/subscriptions?part=snippet" + (action === "unsubscribe" ? "&id=" + encodeURIComponent(String(req.body?.subscriptionId || "")) : "");
+      if (action === "unsubscribe") { method = "DELETE"; }
+      else body = JSON.stringify({ snippet: { resourceId: { kind: "youtube#channel", channelId } } });
+    } else if (action === "createPlaylist") {
+      url = "https://www.googleapis.com/youtube/v3/playlists?part=snippet,status";
+      body = JSON.stringify({ snippet: { title, description: "Created in Apex Strikers" }, status: { privacyStatus: "private" } });
+    } else {
+      url = "https://www.googleapis.com/youtube/v3/playlistItems?part=snippet" + (action === "removeFromPlaylist" ? "&id=" + encodeURIComponent(String(req.body?.playlistItemId || "")) : "");
+      if (action === "removeFromPlaylist") method = "DELETE";
+      else body = JSON.stringify({ snippet: { playlistId, resourceId: { kind: "youtube#video", videoId } } });
+    }
+    const upstream = await fetch(url, { method, headers, ...(body ? { body } : {}), signal: AbortSignal.timeout(10000) });
+    const payload = await upstream.json().catch(() => ({}));
+    if (!upstream.ok) {
+      const reason = payload?.error?.errors?.[0]?.reason || payload?.error?.status || "";
+      console.error("[YouTube account action]", action, upstream.status, reason);
+      return res.status(upstream.status === 403 ? 403 : 502).json({ error: "YouTube could not complete this action. Check your account permissions, IDs, and API access." });
+    }
+    return res.json({ ok: true, action, result: payload.id ? { id: payload.id } : undefined });
+  } catch (error) {
+    console.error("[YouTube account action]", action, error.name || "Error");
+    return res.status(502).json({ error: "YouTube action failed. Please try again." });
+  }
+});
+
 app.post("/api/youtube/comments", auth, youtubeCommentWriteLimiter, async (req, res) => {
   const videoId = String(req.body?.videoId || "").trim();
   const text = String(req.body?.text || "").trim();
