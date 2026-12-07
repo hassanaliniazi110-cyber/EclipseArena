@@ -905,7 +905,7 @@ const goalkeepers = [
     "3-5-2":[{x:.22,y:.67,role:"LM"},{x:.39,y:.60,role:"CM"},{x:.61,y:.60,role:"CM"},{x:.78,y:.67,role:"RM"}]
   };
   const TEAM_KITS={
-    apex:{name:"APEX CYAN",home:"#20c9ec",accent:"#dffaff",keeper:"#c7ff4a",away:"#e34b69"},
+    apex:{name:"APEX LIME",home:"#c7ff4a",accent:"#f2ffe0",keeper:"#c7ff4a",away:"#e34b69"},
     royal:{name:"ROYAL BLUE",home:"#315de8",accent:"#f2f6ff",keeper:"#ffb52e",away:"#e34b69"},
     crimson:{name:"CRIMSON RED",home:"#b72b45",accent:"#fff0f2",keeper:"#4dd8ff",away:"#315de8"},
     classic:{name:"CLASSIC WHITE",home:"#e8edf4",accent:"#263c58",keeper:"#9bff58",away:"#b72b45"}
