@@ -3008,6 +3008,7 @@ const goalkeepers = [
             $("youtubeAreaPlayer").src="https://www.youtube-nocookie.com/embed/"+encodeURIComponent(video.resourceId)+"?autoplay=1&rel=0";
             $("youtubeAreaPlayer").scrollIntoView({behavior:"smooth",block:"center"});
             if(typeof apexYouTubeActiveVideoHandler==="function")apexYouTubeActiveVideoHandler(video.resourceId);
+            if(typeof window.apexYouTubeSelectVideo==="function")window.apexYouTubeSelectVideo(video.resourceId,video.title||"YouTube video");
             $("youtubeAreaStatus").textContent="Now playing: "+(video.title||"YouTube video");
           });
           actions.append(play);
@@ -3050,6 +3051,7 @@ const goalkeepers = [
     const selectedVideo=document.createElement("p");selectedVideo.textContent="Choose a video from Search Results and press PLAY IN APEX to enable video actions.";selectedVideo.style.cssText="margin:0;font-size:13px;opacity:.8";
     const actionStatus=document.createElement("p");actionStatus.setAttribute("aria-live","polite");actionStatus.style.cssText="margin:0;font-size:13px;opacity:.9";
     let selectedVideoId="";
+    window.apexYouTubeSelectVideo=(videoId,title)=>{selectedVideoId=videoId;selectedVideo.textContent="Selected: "+(title||"YouTube video")+" · "+videoId;};
     function makeActionCard(title,description){
       const card=document.createElement("section");card.style.cssText="display:grid;gap:8px;padding:12px;border:1px solid #34401c;border-radius:10px;background:#0d1109";
       const h=document.createElement("h4");h.textContent=title;h.style.cssText="margin:0;color:#C7FF4A";
