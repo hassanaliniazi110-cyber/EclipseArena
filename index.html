@@ -322,10 +322,7 @@
         <section class="youtube-panel">
           <div class="youtube-panel-heading"><span class="music-note">▶</span><div><p class="eyebrow">EXPLORE THE WORLD</p><h3>Find your next <em>watch.</em></h3></div></div>
           <p class="youtube-help">Browse FC Mobile, Roblox, Minecraft, football and other channels. Save favourites, open channels on YouTube, play supported playlists inside the game, and read or post comments for the video currently playing.</p>
-          <form id="youtubeSearchForm" class="youtube-search-form">
-            <label class="music-label" for="youtubeSearchInput">SEARCH YOUTUBE VIDEOS, CHANNELS & PLAYLISTS</label>
-            <div class="youtube-search-row"><input id="youtubeSearchInput" class="music-select" type="search" placeholder="Search football, gaming, science, music..." autocomplete="off"><select id="youtubeSearchType" class="music-select" aria-label="YouTube result type"><option value="video">Videos</option><option value="channel">Channels</option><option value="playlist">Playlists</option></select><button class="music-play-btn" type="submit">SEARCH</button></div>
-          </form>
+          
           <div class="youtube-quick-searches" aria-label="Popular search topics">
             <button type="button" data-youtube-search="football">Football</button>
             <button type="button" data-youtube-search="gaming">Gaming</button>
@@ -342,9 +339,9 @@
             <div class="youtube-section-title"><h3>CHANNEL DIRECTORY</h3><span id="youtubeChannelCount">15 channels</span></div>
             <div id="youtubeDirectoryGrid" class="youtube-channel-grid"></div>
           </section>
-          <form id="youtubeWatchForm" class="youtube-watch-form">
-            <label class="music-label" for="youtubeVideoUrl">OR WATCH A SPECIFIC VIDEO / PLAYLIST</label>
-            <div class="youtube-search-row"><input id="youtubeVideoUrl" class="music-select" type="url" placeholder="Paste a YouTube video or playlist URL" autocomplete="url"><button class="music-play-btn" type="submit">LOAD HERE</button></div>
+          <form id="youtubeSearchForm" class="youtube-search-form">
+            <label class="music-label" for="youtubeSearchInput">SEARCH YOUTUBE VIDEOS, CHANNELS & PLAYLISTS</label>
+            <div class="youtube-search-row"><input id="youtubeSearchInput" class="music-select" type="search" placeholder="Search football, gaming, science, music..." autocomplete="off"><select id="youtubeSearchType" class="music-select" aria-label="YouTube result type"><option value="video">Videos</option><option value="channel">Channels</option><option value="playlist">Playlists</option></select><button class="music-play-btn" type="submit">SEARCH</button></div>
           </form>
           <div class="youtube-player-wrap"><iframe id="youtubeAreaPlayer" title="YouTube Area video player" src="about:blank" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>
           <p id="youtubeAreaStatus" class="music-status" aria-live="polite">Choose PLAY IN GAME for supported playlists, or OPEN CHANNEL to visit a creator on YouTube. Some videos may block embedded playback.</p>
