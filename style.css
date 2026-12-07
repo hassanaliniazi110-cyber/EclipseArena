@@ -2178,3 +2178,16 @@ html[data-device="ipad"] #shootBtn{display:none!important}
 
 /* Footer legal links */
 .legal-links{display:flex;gap:14px;flex-wrap:wrap;align-items:center}.legal-links a{color:var(--lime,#c7ff4a);font-size:10px;font-weight:800;letter-spacing:.8px;text-decoration:none}.legal-links a:hover{text-decoration:underline}
+
+
+/* Apex 3D presentation refinements: clearer HUD hierarchy and lime controls. */
+.apex-3d-scoreboard{border-color:rgba(199,255,74,.34)!important;background:linear-gradient(135deg,rgba(5,15,8,.94),rgba(10,27,12,.86))!important}
+.apex-3d-hud-brand b{color:#c7ff4a!important}
+.apex-3d-hud-live i{background:#c7ff4a!important;box-shadow:0 0 9px rgba(199,255,74,.8)!important}
+.apex-3d-hud-score{text-shadow:0 0 16px rgba(199,255,74,.34)!important}
+.apex-3d-hud-status{border-color:rgba(199,255,74,.26)!important;background:rgba(5,14,8,.82)!important}
+.pitch-wrap:has(.apex-3d-canvas){box-shadow:0 24px 70px rgba(0,0,0,.42),0 0 36px rgba(199,255,74,.08),inset 0 1px rgba(255,255,255,.1)!important}
+.game-screen:has(.apex-3d-canvas) .game-header{border-color:rgba(199,255,74,.24)!important;box-shadow:0 12px 34px rgba(0,0,0,.28),0 0 22px rgba(199,255,74,.06)!important}
+.game-screen:has(.apex-3d-canvas) .match-camera-controls{top:86px!important;right:10px!important;border-color:rgba(199,255,74,.28)!important;background:rgba(5,15,8,.9)!important}
+.match-camera-controls button{border-color:rgba(199,255,74,.2)!important;background:#142018!important}
+.match-camera-controls button.selected,.match-camera-presets button.selected{color:#10180c!important;background:#c7ff4a!important;border-color:#c7ff4a!important;box-shadow:0 0 12px rgba(199,255,74,.3)!important}
