@@ -2973,7 +2973,6 @@ const goalkeepers = [
   async function youtubeSearch(query){
     const term=String(query||"").trim();
     $("youtubeSearchInput").value=term;
-    renderYouTubeChannels();
     youtubeLiveResults.hidden=true;
     if(term.length<2){$("youtubeAreaStatus").textContent="Enter at least 2 characters to search YouTube.";return;}
     const sequence=++youtubeSearchSequence;
@@ -3025,7 +3024,6 @@ const goalkeepers = [
     }
   }
   $("youtubeSearchForm").addEventListener("submit",e=>{e.preventDefault();youtubeSearch($("youtubeSearchInput").value);});
-  $("youtubeSearchInput").addEventListener("input",renderYouTubeChannels);
   document.querySelectorAll("[data-youtube-search]").forEach(b=>b.addEventListener("click",()=>youtubeSearch(b.dataset.youtubeSearch)));
   // Home recommendations and Shorts discovery feeds.
   (function setupYouTubeDiscoveryFeeds(){
