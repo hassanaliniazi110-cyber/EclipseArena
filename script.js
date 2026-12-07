@@ -3047,8 +3047,9 @@ const goalkeepers = [
     commentInput.disabled=true;postComment.disabled=true;
     commentForm.append(commentInput,postComment);
     const actionArea=document.createElement("div");actionArea.style.cssText="display:grid;gap:12px;margin-top:16px;padding-top:14px;border-top:1px solid #34401c";
+    const videoActions=document.createElement("div");videoActions.style.cssText="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0 16px;padding:10px 12px;border:1px solid #34401c;border-radius:12px;background:#0d1109";
     const actionHeading=document.createElement("h3");actionHeading.textContent="YOUTUBE ACCOUNT TOOLS";actionHeading.style.cssText="margin:0;color:#C7FF4A";
-    const selectedVideo=document.createElement("p");selectedVideo.textContent="Choose a video from Search Results and press PLAY IN APEX to enable video actions.";selectedVideo.style.cssText="margin:0;font-size:13px;opacity:.8";
+    const selectedVideo=document.createElement("p");selectedVideo.textContent="No video selected";selectedVideo.style.cssText="margin:0;font-size:12px;opacity:.8;overflow-wrap:anywhere;flex:1 1 180px";
     const actionStatus=document.createElement("p");actionStatus.setAttribute("aria-live","polite");actionStatus.style.cssText="margin:0;font-size:13px;opacity:.9";
     let selectedVideoId="";
     window.apexYouTubeSelectVideo=(videoId,title)=>{selectedVideoId=videoId;selectedVideo.textContent="Selected: "+(title||"YouTube video")+" · "+videoId;};
@@ -3071,8 +3072,10 @@ const goalkeepers = [
       catch(error){actionStatus.textContent=error.message||"YouTube action failed.";}
       finally{button.disabled=false;}
     }
-    const videoCard=makeActionCard("VIDEO ACTIONS","Choose a search result and play it in Apex Strikers first.");
-    const likeBtn=makeButton("LIKE VIDEO"),unlikeBtn=makeButton("REMOVE LIKE");
+    const videoCard=document.createElement("div");videoCard.style.cssText="display:flex;gap:8px;align-items:center";
+    const likeBtn=makeButton("👍"),unlikeBtn=makeButton("👎");
+    likeBtn.setAttribute("aria-label","Like video");likeBtn.title="Like video";unlikeBtn.setAttribute("aria-label","Dislike video");unlikeBtn.title="Remove like";
+    [likeBtn,unlikeBtn].forEach(button=>{button.style.cssText="display:inline-flex;align-items:center;justify-content:center;min-width:42px;min-height:40px;padding:8px 12px;border-radius:10px;border:1px solid #C7FF4A;background:#10150b;color:#f3f6ec;font-size:20px;cursor:pointer";});
     likeBtn.addEventListener("click",()=>selectedVideoId?runAction("like",{videoId:selectedVideoId},likeBtn):(actionStatus.textContent="Select a video from search results first."));
     unlikeBtn.addEventListener("click",()=>selectedVideoId?runAction("unlike",{videoId:selectedVideoId},unlikeBtn):(actionStatus.textContent="Select a video from search results first."));
     videoCard.append(likeBtn,unlikeBtn);
@@ -3091,10 +3094,12 @@ const goalkeepers = [
     const removeCard=makeActionCard("REMOVE A VIDEO FROM A PLAYLIST","Enter the playlist-item ID (not the playlist ID).");
     const playlistItemInput=makeField("Playlist item ID","Playlist item ID"),removeItemBtn=makeButton("REMOVE VIDEO");
     removeItemBtn.addEventListener("click",()=>runAction("removeFromPlaylist",{playlistItemId:playlistItemInput.value.trim()},removeItemBtn));removeCard.append(playlistItemInput,removeItemBtn);
-    actionArea.prepend(actionHeading,selectedVideo,actionStatus);
+    actionArea.prepend(actionHeading,actionStatus);
+    videoActions.append(videoCard,selectedVideo);
     panel.append(heading,status,connectGoogle,disconnectGoogle,list,more,commentForm,actionArea);
     const playerWrap=player.closest(".youtube-player-wrap");
-    (playerWrap||player).insertAdjacentElement("afterend",panel);
+    (playerWrap||player).insertAdjacentElement("afterend",videoActions);
+    videoActions.insertAdjacentElement("afterend",panel);
     let currentVideo="",nextPageToken="",loading=false;
     apexYouTubeActiveVideoHandler = videoId => {
       if (/^[A-Za-z0-9_-]{11}$/.test(String(videoId || ""))) {
