@@ -3122,34 +3122,33 @@ const goalkeepers = [
       return card;
     }
 
+    let shortAutoPaused=false,shortObserverActive=false;
     async function loadFeed(feed,isShort){
       const key=isShort?"shorts":"home";
       const feedState=state[key];
       if(feedState.loading)return;
       if(!onlineCfg.base){
+        feed.more.hidden=false;
         feed.more.textContent="BACKEND NOT CONNECTED";
         return;
       }
       feedState.loading=true;
       feed.more.disabled=true;
-      feed.more.textContent="LOADING 3 VIDEOS…";
+      feed.more.textContent=isShort?"LOADING SHORTS…":"LOADING 3 VIDEOS…";
       const terms=isShort?shortTerms:randomTerms;
-      const fresh=[];
       try{
-        // Use a few different searches to keep the feeds moving when results overlap.
-        for(let attempt=0;attempt<4&&fresh.length<3;attempt++){
-          const query=terms[feedState.batch++%terms.length];
-          const url=onlineCfg.base+"/api/youtube/search?q="+encodeURIComponent(query)+"&type=video"+(isShort?"&duration=short":"");
-          const response=await fetch(url,{headers:{Accept:"application/json"}});
-          const data=await response.json().catch(()=>({}));
-          if(!response.ok)throw new Error(data.error||"Could not load videos.");
-          const results=Array.isArray(data.results)?data.results:[];
-          for(const video of results){
-            const id=String(video.resourceId||"");
-            if(!/^[A-Za-z0-9_-]{11}$/.test(id)||feedState.seen.has(id)||fresh.some(item=>item.resourceId===id))continue;
-            fresh.push(video);
-            if(fresh.length===3)break;
-          }
+        const query=terms[feedState.batch++%terms.length];
+        const url=onlineCfg.base+"/api/youtube/search?q="+encodeURIComponent(query)+"&type=video"+(isShort?"&duration=short":"");
+        const response=await fetch(url,{headers:{Accept:"application/json"}});
+        const data=await response.json().catch(()=>({}));
+        if(!response.ok)throw new Error(data.error||"Could not load videos.");
+        const results=Array.isArray(data.results)?data.results:[];
+        const fresh=[];
+        for(const video of results){
+          const id=String(video.resourceId||"");
+          if(!/^[A-Za-z0-9_-]{11}$/.test(id)||feedState.seen.has(id)||fresh.some(item=>item.resourceId===id))continue;
+          fresh.push(video);
+          if(fresh.length===3)break;
         }
         fresh.forEach(video=>{
           feedState.seen.add(String(video.resourceId));
@@ -3157,17 +3156,21 @@ const goalkeepers = [
         });
         if(!fresh.length&&feed.grid.children.length===0){
           const empty=document.createElement("p");
-          empty.textContent=isShort?"No short clips came back from YouTube. Try loading again.":"No videos came back from YouTube. Try loading again.";
+          empty.textContent=isShort?"No short clips came back from YouTube. Try again.":"No videos came back from YouTube. Try again.";
           feed.grid.appendChild(empty);
         }
-        // Keep the random picker light; Shorts are retained as a continuous scroll feed.
+        // Keep the random picker light; retain Shorts cards as a continuous session feed.
         if(!isShort){
           while(feed.grid.children.length>12)feed.grid.firstElementChild.remove();
+          feed.more.textContent=fresh.length?"LOAD 3 MORE":"TRY AGAIN";
+        }else{
+          shortAutoPaused=!fresh.length;
+          feed.more.hidden=shortObserverActive&&!shortAutoPaused;
+          feed.more.textContent=fresh.length?"LOAD 3 MORE SHORTS":"RETRY SHORTS";
         }
-        feed.more.textContent="LOAD 3 MORE";
-        if(isShort&&!fresh.length)feed.more.textContent="TRY AGAIN";
       }catch(error){
-        feed.more.textContent="RETRY";
+        feed.more.textContent=isShort?"RETRY SHORTS":"RETRY";
+        if(isShort){shortAutoPaused=true;feed.more.hidden=false;}
         if(!feed.grid.children.length){
           const msg=document.createElement("p");
           msg.textContent=(error.message||"Videos could not be loaded.")+" Check the YouTube API connection.";
@@ -3180,12 +3183,13 @@ const goalkeepers = [
     }
 
     home.more.addEventListener("click",()=>loadFeed(home,false));
-    shorts.more.addEventListener("click",()=>loadFeed(shorts,true));
+    shorts.more.addEventListener("click",()=>{shortAutoPaused=false;shorts.more.hidden=false;loadFeed(shorts,true);});
 
     if("IntersectionObserver" in window){
+      shortObserverActive=true;
       shorts.more.hidden=true;
       const shortObserver=new IntersectionObserver(entries=>{
-        if(entries.some(entry=>entry.isIntersecting))loadFeed(shorts,true);
+        if(!shortAutoPaused&&entries.some(entry=>entry.isIntersecting))loadFeed(shorts,true);
       },{root:shortsScroller,rootMargin:"650px 0px",threshold:0});
       shortObserver.observe(shortsSentinel);
     }
