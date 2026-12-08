@@ -3060,17 +3060,33 @@ const goalkeepers = [
     const shorts=makeSection("youtubeShortsFeed","SHORTS","Vertical discovery · more clips load as you scroll",true);
     const playerStatus=$("youtubeAreaStatus");
     (playerStatus||playerWrap).insertAdjacentElement("afterend",home.section);
-    home.section.insertAdjacentElement("afterend",shorts.section);
+    const shortsModeButton=document.createElement("button");
+    shortsModeButton.type="button";shortsModeButton.id="youtubeShortsModeButton";shortsModeButton.textContent="OPEN SHORTS IN PLAYER";
+    shortsModeButton.style.cssText="display:block;margin:12px 0;padding:10px 14px;border:1px solid #C7FF4A;border-radius:8px;background:#080b06;color:#C7FF4A;font-weight:800;letter-spacing:.06em";
+    (playerStatus||playerWrap).insertAdjacentElement("afterend",shortsModeButton);
+    playerWrap.appendChild(shorts.section);
+    shorts.section.hidden=true;
 
     const shortsScroller=document.createElement("div");
     shortsScroller.id="youtubeShortsScroller";
-    shortsScroller.style.cssText="max-height:min(78vh,780px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scroll-snap-type:y mandatory;border-radius:10px";
+    shortsScroller.style.cssText="position:absolute;inset:0;z-index:10;height:100%;width:100%;max-height:none;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scroll-snap-type:y mandatory;border-radius:10px;background:#050705";
     const shortsSentinel=document.createElement("div");
     shortsSentinel.id="youtubeShortsLoadSentinel";
     shortsSentinel.setAttribute("aria-hidden","true");
     shortsSentinel.style.cssText="height:6px;width:100%";
     shorts.section.insertBefore(shortsScroller,shorts.grid);
     shortsScroller.append(shorts.grid,shortsSentinel);
+    shorts.section.style.cssText="position:absolute;inset:0;z-index:9;margin:0;padding:0;background:#050705;overflow:hidden";
+    shorts.section.querySelector(".youtube-section-title").style.cssText="position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;padding:10px 12px;background:#080b06;border-bottom:1px solid rgba(199,255,74,.25)";
+    shorts.grid.style.cssText="display:grid;grid-template-columns:minmax(0,1fr);gap:0;padding:0";
+    shortsSentinel.style.cssText="height:8px;width:100%";
+    shortsModeButton.addEventListener("click",()=>{
+      const active=playerWrap.dataset.shortsMode!=="true";
+      playerWrap.dataset.shortsMode=active?"true":"false";
+      shorts.section.hidden=!active;
+      shortsModeButton.textContent=active?"EXIT SHORTS PLAYER":"OPEN SHORTS IN PLAYER";
+      if(active){shortsScroller.scrollTop=0;shortsScroller.focus?.();}
+    });
 
     const randomTerms=["football highlights","Minecraft gaming","Roblox gameplay","FC Mobile","funny videos","science discoveries","football skills","Minecraft shorts","Roblox shorts","football edits","animal clips","football skills tutorials"];
     const shortTerms=["football shorts","gaming shorts","Minecraft shorts","Roblox shorts","FC Mobile shorts","funny shorts","science shorts","animal shorts","football edits shorts","basketball shorts","football skills shorts","Minecraft builds shorts"];
@@ -3117,7 +3133,22 @@ const goalkeepers = [
       const play=document.createElement("button");
       play.type="button";play.textContent=isShort?"▶ WATCH SHORT":"▶ PLAY VIDEO";
       play.style.cssText="padding:10px 16px;border:1px solid #C7FF4A;border-radius:8px;background:#080b06;color:#C7FF4A;font-weight:800;letter-spacing:.04em";
-      play.addEventListener("click",()=>playPickedVideo(video,isShort));
+      play.addEventListener("click",()=>{
+        if(isShort){
+          card.querySelector("iframe")?.remove();
+          const frame=document.createElement("iframe");
+          frame.title=video.title||"YouTube Short";
+          frame.src="https://www.youtube-nocookie.com/embed/"+encodeURIComponent(id)+"?autoplay=1&playsinline=1&controls=1&rel=0";
+          frame.allow="accelerometer;autoplay;clipboard-write;encrypted-media;gyroscope;picture-in-picture;web-share";
+          frame.allowFullscreen=true;frame.referrerPolicy="strict-origin-when-cross-origin";
+          frame.style.cssText="display:block;width:100%;height:100%;min-height:100%;aspect-ratio:9/16;border:0;background:#000;border-radius:10px";
+          const thumb=card.querySelector("img");if(thumb)thumb.replaceWith(frame);else card.prepend(frame);
+          play.remove();
+          if(typeof window.apexYouTubeSelectVideo==="function")window.apexYouTubeSelectVideo(id,video.title||"YouTube Short");
+          if(typeof apexYouTubeActiveVideoHandler==="function")apexYouTubeActiveVideoHandler(id);
+          $("youtubeAreaStatus").textContent="Playing Short: "+(video.title||"YouTube Short");
+        }else playPickedVideo(video,false);
+      });
       card.append(title,channel,play);
       return card;
     }
