@@ -3296,8 +3296,8 @@ const goalkeepers = [
     const videoCard=document.createElement("div");videoCard.style.cssText="display:flex;gap:8px;align-items:center";
     const likeBtn=makeButton("LIKE"),unlikeBtn=makeButton("DISLIKE");
     const thumbIcon=(direction)=>{const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("width","19");svg.setAttribute("height","19");svg.setAttribute("aria-hidden","true");svg.style.cssText="display:block;flex:0 0 auto;fill:currentColor";const path=document.createElementNS("http://www.w3.org/2000/svg","path");path.setAttribute("d",direction==="up"?"M7 10v11H3V10h4zm2 0 5-9c1.7 0 2.5 1.2 2.1 2.8L15 8h5a2 2 0 0 1 2 2.3l-1.5 9A2 2 0 0 1 18.5 21H9V10z":"M7 14V3H3v11h4zm2 0 5 9c1.7 0 2.5-1.2 2.1-2.8L15 16h5a2 2 0 0 0 2-2.3l-1.5-9A2 2 0 0 0 18.5 3H9v11z");svg.appendChild(path);return svg;};
-    likeBtn.replaceChildren(thumbIcon("up"),document.createTextNode(" LIKE"));
-    unlikeBtn.replaceChildren(thumbIcon("down"),document.createTextNode(" DISLIKE"));
+    likeBtn.replaceChildren(thumbIcon("up"));
+    unlikeBtn.replaceChildren(thumbIcon("down"));
     likeBtn.setAttribute("aria-label","Like video");likeBtn.title="Like video";unlikeBtn.setAttribute("aria-label","Dislike video");unlikeBtn.title="Remove like";
     [likeBtn,unlikeBtn].forEach(button=>{button.style.cssText="display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:9px 15px;border-radius:8px;border:1px solid #C7FF4A;background:#080b06;color:#C7FF4A;font:800 12px/1 Rajdhani,sans-serif;letter-spacing:.08em;cursor:pointer";});
     likeBtn.addEventListener("click",()=>selectedVideoId?runAction("like",{videoId:selectedVideoId},likeBtn):(actionStatus.textContent="Select a video from search results first."));
