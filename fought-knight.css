@@ -941,3 +941,31 @@ body .player-card .ovr-meter i,body .player-card .ovr-meter span{display:block;h
 .youtube-player-wrap #youtubeShortsScroller .youtube-short-card h4,.youtube-player-wrap #youtubeShortsScroller .youtube-short-card p{max-width:92%!important;text-align:center!important;}
 #youtubeShortsModeButton{background:#080b06!important;color:#C7FF4A!important;border:1px solid #C7FF4A!important;}
 @media(max-width:650px){.youtube-player-wrap #youtubeShortsScroller .youtube-short-card{min-height:100%!important;}}
+
+
+/* Gameplay cleanup: clear Apex black/lime HUD, tighter camera controls, and an obvious Songs shortcut. */
+#gameSongsBtn{border-color:rgba(199,255,74,.55)!important;color:#C7FF4A!important;background:#080b06!important;white-space:nowrap}
+#gameSongsBtn:active{background:#C7FF4A!important;color:#080b06!important}
+.music-panel.songs-highlight{outline:2px solid #C7FF4A;outline-offset:3px;box-shadow:0 0 24px rgba(199,255,74,.18)}
+.match-camera-controls{right:8px!important;top:8px!important;max-width:calc(100% - 16px)!important;gap:4px!important;padding:5px!important;border:1px solid rgba(199,255,74,.26)!important;border-radius:9px!important;background:rgba(3,8,4,.76)!important;backdrop-filter:blur(6px)!important;flex-wrap:wrap!important}
+.match-camera-controls button{min-width:30px!important;min-height:28px!important;padding:4px 7px!important;border:1px solid rgba(199,255,74,.2)!important;border-radius:6px!important;background:#10170c!important;color:#d9e8d5!important;font-size:8px!important;letter-spacing:.02em!important}
+.match-camera-controls button.selected{border-color:#C7FF4A!important;background:#C7FF4A!important;color:#071006!important;box-shadow:0 0 10px rgba(199,255,74,.16)!important}
+.match-camera-controls button[data-camera-zoom="in"],.match-camera-controls button[data-camera-zoom="out"]{font-size:15px!important}
+.match-controls{background:rgba(4,10,6,.9)!important;border:1px solid rgba(199,255,74,.2)!important;border-radius:12px!important;box-shadow:0 8px 22px rgba(0,0,0,.28)!important;backdrop-filter:blur(6px)!important}
+.match-action-pad button{border-radius:8px!important;background:#111a10!important;color:#eaf3e5!important;border-color:rgba(199,255,74,.22)!important}
+.match-action-pad button[data-action="shoot"]{background:#C7FF4A!important;color:#071006!important;border-color:#C7FF4A!important}
+.match-action-pad button[data-action="tackle"]{border-color:rgba(199,255,74,.32)!important}
+.match-joystick-ring{border-color:rgba(199,255,74,.52)!important;background:radial-gradient(circle,rgba(199,255,74,.08),rgba(5,12,6,.7))!important;box-shadow:inset 0 0 20px rgba(199,255,74,.08)!important}
+.match-joystick-thumb{border-color:#C7FF4A!important;background:rgba(199,255,74,.22)!important;box-shadow:0 0 12px rgba(199,255,74,.18)!important}
+.apex-3d-scoreboard{border-color:rgba(199,255,74,.3)!important;background:linear-gradient(135deg,rgba(3,8,4,.94),rgba(10,20,9,.82))!important;box-shadow:0 8px 22px rgba(0,0,0,.3),inset 0 1px rgba(255,255,255,.06)!important;backdrop-filter:blur(6px)!important}
+.apex-3d-hud-brand b{color:#C7FF4A!important}
+.apex-3d-hud-score{color:#f5fff0!important;text-shadow:0 0 10px rgba(199,255,74,.18)!important}
+.apex-3d-hud-status{border-color:rgba(199,255,74,.22)!important;background:rgba(3,8,4,.76)!important;color:#e0edda!important;backdrop-filter:blur(5px)!important}
+.apex-3d-hud-live i{background:#C7FF4A!important;box-shadow:0 0 8px rgba(199,255,74,.5)!important}
+@media(max-width:600px){
+ .game-header{gap:7px!important;flex-wrap:wrap!important}
+ #gameSongsBtn{padding:9px 10px!important;font-size:9px!important}
+ .match-camera-controls{left:7px!important;right:7px!important;top:7px!important;justify-content:center!important;gap:3px!important}
+ .match-camera-controls button{min-width:26px!important;min-height:27px!important;padding:3px 5px!important;font-size:7px!important}
+ .match-controls{padding:6px!important;gap:6px!important}
+}
