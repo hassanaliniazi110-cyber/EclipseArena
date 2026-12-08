@@ -3128,25 +3128,25 @@ const goalkeepers = [
       card.className=isShort?"youtube-channel-card youtube-short-card":"youtube-channel-card";
       card.dataset.videoId=id;
       card.style.cssText=isShort
-        ?"display:grid;justify-items:center;align-content:center;gap:10px;min-height:68vh;padding:14px;scroll-snap-align:start;border:1px solid rgba(199,255,74,.28);border-radius:12px;background:#050705;text-align:center"
+        ?"position:relative;display:block;box-sizing:border-box;width:100%;height:100%;min-height:100%;padding:0;overflow:hidden;scroll-snap-align:start;border:0;border-radius:0;background:#000;text-align:center"
         :"min-width:0;display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid rgba(199,255,74,.2);border-radius:10px;background:#0d1109";
       if(typeof video.thumbnail==="string"&&video.thumbnail.startsWith("https://i.ytimg.com/")){
         const img=document.createElement("img");
         img.src=video.thumbnail;img.alt="";img.loading="lazy";img.referrerPolicy="no-referrer";
         img.style.cssText=isShort
-          ?"display:block;width:min(100%,300px);height:min(52vh,500px);aspect-ratio:9/16;object-fit:cover;border-radius:10px;background:#000"
+          ?"position:absolute;inset:0;display:block;width:100%;height:100%;max-width:none;max-height:none;object-fit:contain;border-radius:0;background:#000"
           :"display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:#000";
         card.appendChild(img);
       }
       const title=document.createElement("h4");
       title.textContent=video.title||"YouTube video";
-      title.style.cssText=isShort?"max-width:420px;margin:0;color:#f3f6ec;font-size:16px":"margin:0;color:#f3f6ec;font-size:14px";
+      title.style.cssText=isShort?"position:absolute;z-index:2;left:12px;right:12px;bottom:68px;margin:0;padding:8px 10px;color:#f3f6ec;font-size:clamp(14px,2.4vw,18px);text-align:left;background:linear-gradient(90deg,rgba(0,0,0,.82),rgba(0,0,0,.18));border-radius:8px":"margin:0;color:#f3f6ec;font-size:14px";
       const channel=document.createElement("p");
       channel.textContent=video.channelTitle||"";
-      channel.style.cssText="margin:0;color:#aab69b;font-size:12px";
+      channel.style.cssText=isShort?"position:absolute;z-index:2;left:22px;right:22px;bottom:46px;margin:0;color:#d4dec9;font-size:12px;text-align:left;text-shadow:0 1px 4px #000":"margin:0;color:#aab69b;font-size:12px";
       const play=document.createElement("button");
       play.type="button";play.textContent=isShort?"▶ WATCH SHORT":"▶ PLAY VIDEO";
-      play.style.cssText="padding:10px 16px;border:1px solid #C7FF4A;border-radius:8px;background:#080b06;color:#C7FF4A;font-weight:800;letter-spacing:.04em";
+      play.style.cssText=isShort?"position:absolute;z-index:3;left:12px;bottom:12px;padding:11px 17px;border:1px solid #C7FF4A;border-radius:8px;background:rgba(8,11,6,.92);color:#C7FF4A;font-weight:800;letter-spacing:.04em":"padding:10px 16px;border:1px solid #C7FF4A;border-radius:8px;background:#080b06;color:#C7FF4A;font-weight:800;letter-spacing:.04em";
       play.addEventListener("click",()=>{
         if(isShort){
           card.querySelector("iframe")?.remove();
@@ -3155,7 +3155,7 @@ const goalkeepers = [
           frame.src="https://www.youtube-nocookie.com/embed/"+encodeURIComponent(id)+"?autoplay=1&playsinline=1&controls=1&rel=0";
           frame.allow="accelerometer;autoplay;clipboard-write;encrypted-media;gyroscope;picture-in-picture;web-share";
           frame.allowFullscreen=true;frame.referrerPolicy="strict-origin-when-cross-origin";
-          frame.style.cssText="display:block;width:100%;height:100%;min-height:100%;aspect-ratio:9/16;border:0;background:#000;border-radius:10px";
+          frame.style.cssText="position:absolute;inset:0;display:block;width:100%;height:100%;min-height:0;aspect-ratio:auto;border:0;background:#000;border-radius:0";
           const thumb=card.querySelector("img");if(thumb)thumb.replaceWith(frame);else card.prepend(frame);
           play.remove();
           if(typeof window.apexYouTubeSelectVideo==="function")window.apexYouTubeSelectVideo(id,video.title||"YouTube Short");
@@ -3321,8 +3321,8 @@ const goalkeepers = [
     const playerWrap=player.closest(".youtube-player-wrap");
     const playerStatus=$("youtubeAreaStatus");
     (playerStatus||playerWrap||player).insertAdjacentElement("afterend",videoActions);
-    const feedTail=document.getElementById("youtubeShortsFeed")||document.getElementById("youtubeRecommendations")||videoActions;
-    feedTail.insertAdjacentElement("afterend",panel);
+    // Keep comments directly beneath the Like/Dislike row, outside the video frame and before discovery feeds.
+    videoActions.insertAdjacentElement("afterend",panel);
     let currentVideo="",nextPageToken="",loading=false;
     apexYouTubeActiveVideoHandler = videoId => {
       if (/^[A-Za-z0-9_-]{11}$/.test(String(videoId || ""))) {
