@@ -3058,7 +3058,8 @@ const goalkeepers = [
 
     const home=makeSection("youtubeRecommendations","RANDOM VIDEO PICKER","Three fresh picks · load more any time");
     const shorts=makeSection("youtubeShortsFeed","SHORTS","Vertical discovery · more clips load as you scroll",true);
-    playerWrap.insertAdjacentElement("afterend",home.section);
+    const playerStatus=$("youtubeAreaStatus");
+    (playerStatus||playerWrap).insertAdjacentElement("afterend",home.section);
     home.section.insertAdjacentElement("afterend",shorts.section);
 
     const shortsScroller=document.createElement("div");
@@ -3269,7 +3270,8 @@ const goalkeepers = [
     videoActions.append(videoCard,selectedVideo);
     panel.append(heading,status,connectGoogle,disconnectGoogle,list,more,commentForm,actionArea);
     const playerWrap=player.closest(".youtube-player-wrap");
-    (playerWrap||player).insertAdjacentElement("afterend",videoActions);
+    const playerStatus=$("youtubeAreaStatus");
+    (playerStatus||playerWrap||player).insertAdjacentElement("afterend",videoActions);
     const feedTail=document.getElementById("youtubeShortsFeed")||document.getElementById("youtubeRecommendations")||videoActions;
     feedTail.insertAdjacentElement("afterend",panel);
     let currentVideo="",nextPageToken="",loading=false;
