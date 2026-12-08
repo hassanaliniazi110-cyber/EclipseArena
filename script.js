@@ -3073,7 +3073,7 @@ const goalkeepers = [
     const home=makeSection("youtubeRecommendations","RANDOM VIDEO PICKER","Three fresh picks · load more any time");
     const shorts=makeSection("youtubeShortsFeed","SHORTS","Vertical discovery · more clips load as you scroll",true);
     const playerStatus=$("youtubeAreaStatus");
-    (playerStatus||playerWrap).insertAdjacentElement("afterend",home.section);
+    playerWrap.insertAdjacentElement("afterend",home.section);
     const shortsModeButton=document.createElement("button");
     shortsModeButton.type="button";shortsModeButton.id="youtubeShortsModeButton";shortsModeButton.textContent="OPEN SHORTS IN PLAYER";
     shortsModeButton.style.cssText="display:block;margin:12px 0;padding:10px 14px;border:1px solid #C7FF4A;border-radius:8px;background:#080b06;color:#C7FF4A;font-weight:800;letter-spacing:.06em";
