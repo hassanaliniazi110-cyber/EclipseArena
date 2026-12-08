@@ -487,10 +487,12 @@
     if(!h2h&&keeperMode&&cameraMode!=="sideline"&&cameraMode!=="broadcast"&&cameraMode!=="tactical"){
       camZ=-FIELD_LENGTH/2+14;lookAtZ=-FIELD_LENGTH/2-8;
     }
-    camera.position.x+=(camX-camera.position.x)*.085;
-    camera.position.y+=(camY-camera.position.y)*.085;
-    camera.position.z+=(camZ-camera.position.z)*.085;
-    cameraLookTarget.set(lookX,lookY,lookAtZ);cameraTarget.lerp(cameraLookTarget,.09);
+    const followEase=cameraMode==="player"?.32:cameraMode==="behind"?.2:.085;
+    const lookEase=cameraMode==="player"?.34:cameraMode==="behind"?.2:.09;
+    camera.position.x+=(camX-camera.position.x)*followEase;
+    camera.position.y+=(camY-camera.position.y)*followEase;
+    camera.position.z+=(camZ-camera.position.z)*followEase;
+    cameraLookTarget.set(lookX,lookY,lookAtZ);cameraTarget.lerp(cameraLookTarget,lookEase);
     camera.lookAt(cameraTarget);renderer.render(scene,camera);
   }
   function init(canvas,getter){
