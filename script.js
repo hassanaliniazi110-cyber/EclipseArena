@@ -2110,8 +2110,14 @@ const goalkeepers = [
         // In the sideline camera, screen-up is the opposite of the pitch's
         // positive field axes. Keep the joystick's screen directions intuitive:
         // pushing DOWN must move the player down-screen, not up-screen.
-        const nx=cameraView==="sideline"?rawY:rawX;
-        const ny=cameraView==="sideline"?rawX:rawY;
+        let nx=rawX,ny=rawY;
+        if(cameraView==="sideline"){
+          // From the sideline, screen-right is -Z and screen-up is -X.
+          nx=rawY;ny=-rawX;
+        }else if(cameraView==="player"||cameraView==="behind"){
+          // These POV presets face the opposite field direction from the stick's legacy mapping.
+          nx=-rawX;ny=-rawY;
+        }
         match.player.x+=(nx*speed*dt)/MATCH_FIELD_WIDTH;
         match.player.y+=(ny*speed*dt)/MATCH_FIELD_LENGTH;
       }
@@ -2524,6 +2530,14 @@ const goalkeepers = [
 
   renderLocalRankPanel();
   $("playNowBtn").addEventListener("click",()=>{document.querySelector(".mode-section")?.scrollIntoView({behavior:"smooth",block:"start"});toast("Choose a challenge to begin")});
+  $("gameSongsBtn")?.addEventListener("click",()=>{
+    const panel=$("musicSelect")?.closest(".music-panel");
+    if(!panel)return;
+    panel.scrollIntoView({behavior:"smooth",block:"center"});
+    $("musicSelect")?.focus({preventScroll:true});
+    panel.classList.add("songs-highlight");
+    window.setTimeout(()=>panel.classList.remove("songs-highlight"),1100);
+  });
   $("backBtn").addEventListener("click",()=>{const returnToTraining=trainingActive;if(mode==="headtohead"&&onlineCfg.onlineMatch&&onlineCfg.roomId&&onlineCfg.socket?.connected)onlineCfg.socket.emit("match:leave",{roomId:onlineCfg.roomId});onlineCfg.onlineMatch=false;onlineCfg.matchStartAt=0;onlineCfg.roomId=null;dailyChallengeActive=false;cancelPendingAttemptTimers();shotTaken=false;shotResolving=false;if(mode!=="headtohead"&&mode!=="vsattack"&&!rewardClaimedThisGame)claimGameReward(score,activeRewardEventCompleted);trainingActive=false;match.active=false;cancelAnimationFrame(animationFrame);$("matchHud").classList.add("hidden");$("matchControls").classList.add("hidden");$("matchCameraControls").classList.add("hidden");resetJoystick();window.ApexMatch3D?.pause?.();$("gameScreen").classList.add("hidden");$("homeScreen").classList.toggle("hidden",returnToTraining);$("trainingGroundScreen")?.classList.toggle("hidden",!returnToTraining);ballAnim=null;cancelAnimationFrame(animationFrame);if(!returnToTraining)renderLocalRankPanel();window.scrollTo({top:0,behavior:"auto"})});
   $("shootBtn").addEventListener("click",()=>{if(mode==="goalkeeping"||mode==="survival")dive();else shoot()});$("nextBtn").addEventListener("click",nextAttempt);
   $("virtualMainAction")?.addEventListener("click",()=>{if(shotResolving)return;if(shotTaken)nextAttempt();else if(mode==="goalkeeping"||mode==="survival")dive();else shoot();});
