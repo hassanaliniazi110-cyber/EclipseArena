@@ -913,3 +913,17 @@ body .player-card .ovr-meter i,body .player-card .ovr-meter span{display:block;h
 .youtube-player-wrap #youtubeAreaPlayer[src="about:blank"]{visibility:hidden;}
 .youtube-player-wrap:has(#youtubeAreaPlayer[src="about:blank"])::after{content:"";position:absolute;inset:0;background:#000;pointer-events:none;}
 .youtube-player-wrap #youtubeAreaPlayer:not([src="about:blank"]){visibility:visible;}
+
+
+/* YouTube player: fixed black viewport, no iframe overflow or white blank document. */
+.youtube-player-wrap{position:relative!important;display:block!important;width:100%!important;height:auto!important;aspect-ratio:16/9!important;min-height:220px!important;max-height:none!important;overflow:hidden!important;isolation:isolate!important;background:#000!important;border:1px solid rgba(199,255,74,.45)!important;border-radius:12px!important;}
+.youtube-player-wrap #youtubeAreaPlayer{position:absolute!important;inset:0!important;display:block!important;width:100%!important;height:100%!important;min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;padding:0!important;margin:0!important;border:0!important;background:#000!important;}
+.youtube-player-wrap:not([data-video-selected="true"]) #youtubeAreaPlayer{visibility:hidden!important;}
+.youtube-player-wrap:not([data-video-selected="true"])::after{content:""!important;position:absolute!important;inset:0!important;z-index:5!important;display:block!important;background:#000!important;pointer-events:none!important;}
+.youtube-player-wrap[data-video-selected="true"]::after{content:none!important;display:none!important;}
+#youtubeRecommendations .youtube-channel-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important;}
+#youtubeRecommendations .youtube-channel-grid>*{min-width:0!important;}
+#youtubeShortsFeed #youtubeShortsScroller{scrollbar-width:thin;scrollbar-color:#C7FF4A #080b06;}
+#youtubeShortsFeed .youtube-short-card{box-shadow:inset 0 0 0 1px rgba(199,255,74,.05);}
+#youtubeShortsFeed .youtube-short-card button{background:#080b06!important;color:#C7FF4A!important;border:1px solid #C7FF4A!important;}
+@media(max-width:650px){#youtubeRecommendations .youtube-channel-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;}#youtubeShortsScroller{max-height:72vh!important;}}
