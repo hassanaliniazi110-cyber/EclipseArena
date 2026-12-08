@@ -3073,11 +3073,11 @@ const goalkeepers = [
     const home=makeSection("youtubeRecommendations","RANDOM VIDEO PICKER","Three fresh picks · load more any time");
     const shorts=makeSection("youtubeShortsFeed","SHORTS","Vertical discovery · more clips load as you scroll",true);
     const playerStatus=$("youtubeAreaStatus");
-    (playerStatus||playerWrap).insertAdjacentElement("afterend",home.section);
     const shortsModeButton=document.createElement("button");
     shortsModeButton.type="button";shortsModeButton.id="youtubeShortsModeButton";shortsModeButton.textContent="OPEN SHORTS IN PLAYER";
     shortsModeButton.style.cssText="display:block;margin:12px 0;padding:10px 14px;border:1px solid #C7FF4A;border-radius:8px;background:#080b06;color:#C7FF4A;font-weight:800;letter-spacing:.06em";
-    (playerStatus||playerWrap).insertAdjacentElement("afterend",shortsModeButton);
+    playerWrap.insertAdjacentElement("afterend",shortsModeButton);
+    shortsModeButton.insertAdjacentElement("afterend",home.section);
     playerWrap.appendChild(shorts.section);
     shorts.section.hidden=true;
 
@@ -3323,7 +3323,8 @@ const goalkeepers = [
     panel.append(heading,status,connectGoogle,disconnectGoogle,list,more,commentForm,actionArea);
     const playerWrap=player.closest(".youtube-player-wrap");
     const playerStatus=$("youtubeAreaStatus");
-    (playerStatus||playerWrap||player).insertAdjacentElement("afterend",videoActions);
+    const recommendations=document.getElementById("youtubeRecommendations");
+    (recommendations||playerStatus||playerWrap||player).insertAdjacentElement("afterend",videoActions);
     // Keep comments directly beneath the Like/Dislike row, outside the video frame and before discovery feeds.
     videoActions.insertAdjacentElement("afterend",panel);
     let currentVideo="",nextPageToken="",loading=false;
