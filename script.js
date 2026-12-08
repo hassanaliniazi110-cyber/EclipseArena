@@ -3323,7 +3323,8 @@ const goalkeepers = [
     panel.append(heading,status,connectGoogle,disconnectGoogle,list,more,commentForm,actionArea);
     const playerWrap=player.closest(".youtube-player-wrap");
     const playerStatus=$("youtubeAreaStatus");
-    (playerStatus||playerWrap||player).insertAdjacentElement("afterend",videoActions);
+    const recommendations=document.getElementById("youtubeRecommendations");
+    (recommendations||playerStatus||playerWrap||player).insertAdjacentElement("afterend",videoActions);
     // Keep comments directly beneath the Like/Dislike row, outside the video frame and before discovery feeds.
     videoActions.insertAdjacentElement("afterend",panel);
     let currentVideo="",nextPageToken="",loading=false;
