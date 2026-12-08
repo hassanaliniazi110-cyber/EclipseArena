@@ -2856,6 +2856,7 @@ const goalkeepers = [
     if (!iframe) return;
 
     if (kind === "clear") {
+      const wrap=iframe.closest(".youtube-player-wrap");if(wrap)wrap.dataset.videoSelected="false";
       if (apexYouTubeIframePlayer && apexYouTubeIframePlayerReady) {
         try { apexYouTubeIframePlayer.stopVideo(); } catch (_) {}
       } else {
@@ -2869,6 +2870,7 @@ const goalkeepers = [
       ? /^[A-Za-z0-9_-]{10,100}$/.test(String(id || ""))
       : /^[A-Za-z0-9_-]{11}$/.test(String(id || ""));
     if (!validId) return;
+    const wrap=iframe.closest(".youtube-player-wrap");if(wrap)wrap.dataset.videoSelected="true";
 
     if (apexYouTubeIframePlayer && apexYouTubeIframePlayerReady) {
       try {
@@ -3005,8 +3007,9 @@ const goalkeepers = [
         if(video.kind==="video"){
           const play=document.createElement("button");play.type="button";play.textContent="PLAY IN APEX";
           play.addEventListener("click",()=>{
-            $("youtubeAreaPlayer").src="https://www.youtube-nocookie.com/embed/"+encodeURIComponent(video.resourceId)+"?autoplay=1&rel=0";
-            $("youtubeAreaPlayer").scrollIntoView({behavior:"smooth",block:"center"});
+            const frame=$("youtubeAreaPlayer");const wrap=frame.closest(".youtube-player-wrap");if(wrap)wrap.dataset.videoSelected="true";
+            frame.src="https://www.youtube-nocookie.com/embed/"+encodeURIComponent(video.resourceId)+"?autoplay=1&playsinline=1&rel=0";
+            frame.scrollIntoView({behavior:"smooth",block:"center"});
             if(typeof apexYouTubeActiveVideoHandler==="function")apexYouTubeActiveVideoHandler(video.resourceId);
             if(typeof window.apexYouTubeSelectVideo==="function")window.apexYouTubeSelectVideo(video.resourceId,video.title||"YouTube video");
             $("youtubeAreaStatus").textContent="Now playing: "+(video.title||"YouTube video");
@@ -3030,15 +3033,169 @@ const goalkeepers = [
   (function setupYouTubeDiscoveryFeeds(){
     const playerWrap=$("youtubeAreaPlayer")?.closest(".youtube-player-wrap");
     if(!playerWrap)return;
-    const makeSection=(id,title,subtitle)=>{const section=document.createElement("section");section.id=id;section.className="youtube-channel-section";section.style.cssText="margin:14px 0;padding:14px;border:1px solid rgba(220,255,235,.12);border-radius:14px;background:#101b18";const heading=document.createElement("div");heading.className="youtube-section-title";const h=document.createElement("h3");h.textContent=title;const note=document.createElement("span");note.textContent=subtitle;heading.append(h,note);const grid=document.createElement("div");grid.className="youtube-channel-grid";grid.style.cssText="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px";const more=document.createElement("button");more.type="button";more.textContent="LOAD MORE";more.style.cssText="margin-top:12px;padding:10px 14px;border:1px solid #00E5FF;border-radius:9px;background:#10150b;color:#00E5FF;font-weight:700";section.append(heading,grid,more);return {section,grid,more};};
-    const home=makeSection("youtubeRecommendations","RECOMMENDED & RANDOM VIDEOS","Fresh picks to start watching");const shorts=makeSection("youtubeShortsFeed","SHORTS","Discover more short videos");
-    playerWrap.insertAdjacentElement("afterend",home.section);home.section.insertAdjacentElement("afterend",shorts.section);
-    const randomTerms=["football highlights","Minecraft gaming","Roblox gameplay","FC Mobile","funny videos","science discoveries","football skills","Minecraft shorts","Roblox shorts","football shorts"];
-    let homeBatch=0,shortBatch=0,activeVideo=false;
-    const cardFor=(v,isShort)=>{const card=document.createElement("article");card.className="youtube-channel-card";card.style.cssText="min-width:0";if(v.thumbnail&&v.thumbnail.startsWith("https://i.ytimg.com/")){const img=document.createElement("img");img.src=v.thumbnail;img.alt="";img.loading="lazy";img.style.cssText="width:100%;aspect-ratio:"+(isShort?"9/16":"16/9")+";object-fit:cover;border-radius:10px";card.append(img);}const title=document.createElement("h4");title.textContent=v.title||"YouTube video";const channel=document.createElement("p");channel.textContent=v.channelTitle||"";const play=document.createElement("button");play.type="button";play.textContent=isShort?"▶ WATCH SHORT":"▶ PLAY";play.style.cssText="padding:9px 12px;border:1px solid #00E5FF;border-radius:8px;background:#10150b;color:#00E5FF;font-weight:700";play.addEventListener("click",()=>{const id=String(v.resourceId||"");if(!/^[A-Za-z0-9_-]{11}$/.test(id))return;const frame=$("youtubeAreaPlayer");frame.src="https://www.youtube-nocookie.com/embed/"+encodeURIComponent(id)+"?autoplay=1&rel=0"+(isShort?"&playsinline=1":"");frame.scrollIntoView({behavior:"smooth",block:"center"});if(typeof window.apexYouTubeSelectVideo==="function")window.apexYouTubeSelectVideo(id,v.title||"YouTube video");if(typeof apexYouTubeActiveVideoHandler==="function")apexYouTubeActiveVideoHandler(id);$("youtubeAreaStatus").textContent="Now playing: "+(v.title||"YouTube video");});card.append(title,channel,play);return card;};
-    async function loadFeed(feed,isShort){const batch=isShort?shortBatch++:homeBatch++;const query=isShort?["YouTube Shorts football","YouTube Shorts gaming","YouTube Shorts funny","YouTube Shorts science"][batch%4]:randomTerms[batch%randomTerms.length];feed.more.disabled=true;feed.more.textContent="LOADING…";try{const response=await fetch(onlineCfg.base+"/api/youtube/search?q="+encodeURIComponent(query)+"&type=video",{headers:{Accept:"application/json"}});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"Could not load videos.");const results=Array.isArray(data.results)?data.results:[];if(!results.length){feed.more.textContent="TRY AGAIN";return;}results.forEach(v=>feed.grid.append(cardFor(v,isShort)));const maxCards=12;while(feed.grid.children.length>maxCards){feed.grid.firstElementChild.remove();}if(!isShort&&!activeVideo){const first=results.find(v=>/^[A-Za-z0-9_-]{11}$/.test(String(v.resourceId||"")));if(first){activeVideo=true;$("youtubeAreaPlayer").src="https://www.youtube-nocookie.com/embed/"+encodeURIComponent(first.resourceId)+"?autoplay=0&rel=0";if(typeof window.apexYouTubeSelectVideo==="function")window.apexYouTubeSelectVideo(first.resourceId,first.title||"Recommended video");if(typeof apexYouTubeActiveVideoHandler==="function")apexYouTubeActiveVideoHandler(first.resourceId);}}feed.more.textContent="LOAD MORE";}catch(error){feed.more.textContent="RETRY";if(!feed.grid.childElementCount){const msg=document.createElement("p");msg.textContent="Videos need a working YouTube API connection. Use Search above to try again.";feed.grid.append(msg);}}finally{feed.more.disabled=false;}}
-    home.more.addEventListener("click",()=>loadFeed(home,false));shorts.more.addEventListener("click",()=>loadFeed(shorts,true));
-    if(onlineCfg.base){loadFeed(home,false);loadFeed(shorts,true);}else{home.grid.textContent="Connect the YouTube backend to load recommendations.";shorts.grid.textContent="Connect the YouTube backend to discover Shorts.";}
+
+    const makeSection=(id,title,subtitle,isShort=false)=>{
+      const section=document.createElement("section");
+      section.id=id;
+      section.className="youtube-channel-section";
+      section.style.cssText="margin:14px 0;padding:14px;border:1px solid rgba(199,255,74,.22);border-radius:14px;background:#080b06;color:#eef5e5";
+      const heading=document.createElement("div");
+      heading.className="youtube-section-title";
+      const h=document.createElement("h3");h.textContent=title;
+      const note=document.createElement("span");note.textContent=subtitle;
+      heading.append(h,note);
+      const grid=document.createElement("div");
+      grid.className="youtube-channel-grid";
+      grid.style.cssText=isShort
+        ?"display:grid;grid-template-columns:minmax(0,1fr);gap:12px"
+        :"display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px";
+      const more=document.createElement("button");
+      more.type="button";more.textContent="LOAD 3 MORE";
+      more.style.cssText="margin-top:12px;padding:10px 14px;border:1px solid #C7FF4A;border-radius:9px;background:#080b06;color:#C7FF4A;font-weight:800";
+      section.append(heading,grid,more);
+      return {section,grid,more};
+    };
+
+    const home=makeSection("youtubeRecommendations","RANDOM VIDEO PICKER","Three fresh picks · load more any time");
+    const shorts=makeSection("youtubeShortsFeed","SHORTS","Vertical discovery · more clips load as you scroll",true);
+    playerWrap.insertAdjacentElement("afterend",home.section);
+    home.section.insertAdjacentElement("afterend",shorts.section);
+
+    const shortsScroller=document.createElement("div");
+    shortsScroller.id="youtubeShortsScroller";
+    shortsScroller.style.cssText="max-height:min(78vh,780px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scroll-snap-type:y mandatory;border-radius:10px";
+    const shortsSentinel=document.createElement("div");
+    shortsSentinel.id="youtubeShortsLoadSentinel";
+    shortsSentinel.setAttribute("aria-hidden","true");
+    shortsSentinel.style.cssText="height:6px;width:100%";
+    shorts.section.insertBefore(shortsScroller,shorts.grid);
+    shortsScroller.append(shorts.grid,shortsSentinel);
+
+    const randomTerms=["football highlights","Minecraft gaming","Roblox gameplay","FC Mobile","funny videos","science discoveries","football skills","Minecraft shorts","Roblox shorts","football edits","animal clips","football skills tutorials"];
+    const shortTerms=["football shorts","gaming shorts","Minecraft shorts","Roblox shorts","FC Mobile shorts","funny shorts","science shorts","animal shorts","football edits shorts","basketball shorts","football skills shorts","Minecraft builds shorts"];
+    const state={
+      home:{batch:0,loading:false,seen:new Set()},
+      shorts:{batch:0,loading:false,seen:new Set()}
+    };
+    playerWrap.dataset.videoSelected=playerWrap.dataset.videoSelected||"false";
+
+    function playPickedVideo(video,isShort){
+      const id=String(video.resourceId||"");
+      if(!/^[A-Za-z0-9_-]{11}$/.test(id))return;
+      const frame=$("youtubeAreaPlayer");
+      playerWrap.dataset.videoSelected="true";
+      frame.src="https://www.youtube-nocookie.com/embed/"+encodeURIComponent(id)+"?autoplay=1&playsinline=1&controls=1&rel=0";
+      frame.scrollIntoView({behavior:"smooth",block:"center"});
+      if(typeof window.apexYouTubeSelectVideo==="function")window.apexYouTubeSelectVideo(id,video.title||"YouTube video");
+      if(typeof apexYouTubeActiveVideoHandler==="function")apexYouTubeActiveVideoHandler(id);
+      $("youtubeAreaStatus").textContent=(isShort?"Short selected: ":"Now playing: ")+(video.title||"YouTube video");
+    }
+
+    function cardFor(video,isShort){
+      const id=String(video.resourceId||"");
+      const card=document.createElement("article");
+      card.className=isShort?"youtube-channel-card youtube-short-card":"youtube-channel-card";
+      card.dataset.videoId=id;
+      card.style.cssText=isShort
+        ?"display:grid;justify-items:center;align-content:center;gap:10px;min-height:68vh;padding:14px;scroll-snap-align:start;border:1px solid rgba(199,255,74,.28);border-radius:12px;background:#050705;text-align:center"
+        :"min-width:0;display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid rgba(199,255,74,.2);border-radius:10px;background:#0d1109";
+      if(typeof video.thumbnail==="string"&&video.thumbnail.startsWith("https://i.ytimg.com/")){
+        const img=document.createElement("img");
+        img.src=video.thumbnail;img.alt="";img.loading="lazy";img.referrerPolicy="no-referrer";
+        img.style.cssText=isShort
+          ?"display:block;width:min(100%,300px);height:min(52vh,500px);aspect-ratio:9/16;object-fit:cover;border-radius:10px;background:#000"
+          :"display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:#000";
+        card.appendChild(img);
+      }
+      const title=document.createElement("h4");
+      title.textContent=video.title||"YouTube video";
+      title.style.cssText=isShort?"max-width:420px;margin:0;color:#f3f6ec;font-size:16px":"margin:0;color:#f3f6ec;font-size:14px";
+      const channel=document.createElement("p");
+      channel.textContent=video.channelTitle||"";
+      channel.style.cssText="margin:0;color:#aab69b;font-size:12px";
+      const play=document.createElement("button");
+      play.type="button";play.textContent=isShort?"▶ WATCH SHORT":"▶ PLAY VIDEO";
+      play.style.cssText="padding:10px 16px;border:1px solid #C7FF4A;border-radius:8px;background:#080b06;color:#C7FF4A;font-weight:800;letter-spacing:.04em";
+      play.addEventListener("click",()=>playPickedVideo(video,isShort));
+      card.append(title,channel,play);
+      return card;
+    }
+
+    async function loadFeed(feed,isShort){
+      const key=isShort?"shorts":"home";
+      const feedState=state[key];
+      if(feedState.loading)return;
+      if(!onlineCfg.base){
+        feed.more.textContent="BACKEND NOT CONNECTED";
+        return;
+      }
+      feedState.loading=true;
+      feed.more.disabled=true;
+      feed.more.textContent="LOADING 3 VIDEOS…";
+      const terms=isShort?shortTerms:randomTerms;
+      const fresh=[];
+      try{
+        // Use a few different searches to keep the feeds moving when results overlap.
+        for(let attempt=0;attempt<4&&fresh.length<3;attempt++){
+          const query=terms[feedState.batch++%terms.length];
+          const url=onlineCfg.base+"/api/youtube/search?q="+encodeURIComponent(query)+"&type=video"+(isShort?"&duration=short":"");
+          const response=await fetch(url,{headers:{Accept:"application/json"}});
+          const data=await response.json().catch(()=>({}));
+          if(!response.ok)throw new Error(data.error||"Could not load videos.");
+          const results=Array.isArray(data.results)?data.results:[];
+          for(const video of results){
+            const id=String(video.resourceId||"");
+            if(!/^[A-Za-z0-9_-]{11}$/.test(id)||feedState.seen.has(id)||fresh.some(item=>item.resourceId===id))continue;
+            fresh.push(video);
+            if(fresh.length===3)break;
+          }
+        }
+        fresh.forEach(video=>{
+          feedState.seen.add(String(video.resourceId));
+          feed.grid.appendChild(cardFor(video,isShort));
+        });
+        if(!fresh.length&&feed.grid.children.length===0){
+          const empty=document.createElement("p");
+          empty.textContent=isShort?"No short clips came back from YouTube. Try loading again.":"No videos came back from YouTube. Try loading again.";
+          feed.grid.appendChild(empty);
+        }
+        // Keep the random picker light; Shorts are retained as a continuous scroll feed.
+        if(!isShort){
+          while(feed.grid.children.length>12)feed.grid.firstElementChild.remove();
+        }
+        feed.more.textContent="LOAD 3 MORE";
+        if(isShort&&!fresh.length)feed.more.textContent="TRY AGAIN";
+      }catch(error){
+        feed.more.textContent="RETRY";
+        if(!feed.grid.children.length){
+          const msg=document.createElement("p");
+          msg.textContent=(error.message||"Videos could not be loaded.")+" Check the YouTube API connection.";
+          feed.grid.appendChild(msg);
+        }
+      }finally{
+        feedState.loading=false;
+        feed.more.disabled=false;
+      }
+    }
+
+    home.more.addEventListener("click",()=>loadFeed(home,false));
+    shorts.more.addEventListener("click",()=>loadFeed(shorts,true));
+
+    if("IntersectionObserver" in window){
+      shorts.more.hidden=true;
+      const shortObserver=new IntersectionObserver(entries=>{
+        if(entries.some(entry=>entry.isIntersecting))loadFeed(shorts,true);
+      },{root:shortsScroller,rootMargin:"650px 0px",threshold:0});
+      shortObserver.observe(shortsSentinel);
+    }
+
+    if(onlineCfg.base){
+      loadFeed(home,false);
+      loadFeed(shorts,true);
+    }else{
+      home.grid.textContent="Connect the YouTube backend to load random videos.";
+      shorts.grid.textContent="Connect the YouTube backend to discover short clips.";
+    }
   })();
   // YouTube comments panel: follow the active video, including videos played from a playlist.
   (function setupYouTubeComments(){
@@ -3112,9 +3269,9 @@ const goalkeepers = [
     videoActions.append(videoCard,selectedVideo);
     panel.append(heading,status,connectGoogle,disconnectGoogle,list,more,commentForm,actionArea);
     const playerWrap=player.closest(".youtube-player-wrap");
-    const feedAnchor=document.getElementById("youtubeShortsFeed")||document.getElementById("youtubeRecommendations")||playerWrap||player;
-    feedAnchor.insertAdjacentElement("afterend",videoActions);
-    videoActions.insertAdjacentElement("afterend",panel);
+    (playerWrap||player).insertAdjacentElement("afterend",videoActions);
+    const feedTail=document.getElementById("youtubeShortsFeed")||document.getElementById("youtubeRecommendations")||videoActions;
+    feedTail.insertAdjacentElement("afterend",panel);
     let currentVideo="",nextPageToken="",loading=false;
     apexYouTubeActiveVideoHandler = videoId => {
       if (/^[A-Za-z0-9_-]{11}$/.test(String(videoId || ""))) {
