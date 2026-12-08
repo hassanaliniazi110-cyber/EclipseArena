@@ -905,3 +905,11 @@ body .player-card .ovr-meter i,body .player-card .ovr-meter span{display:block;h
 @media(prefers-reduced-motion:reduce){
   .roster-section .player-card,.roster-section .player-card::before,.roster-section .player-card-photo{transition:none!important}
 }
+
+
+/* YouTube Area: hide the browser's white about:blank document until a video is selected. */
+.youtube-player-wrap{position:relative;overflow:hidden;background:#000;aspect-ratio:16/9;min-height:220px;border:1px solid #34401c;border-radius:12px;}
+.youtube-player-wrap #youtubeAreaPlayer{display:block;width:100%;height:100%;min-height:220px;border:0;background:#000;}
+.youtube-player-wrap #youtubeAreaPlayer[src="about:blank"]{visibility:hidden;}
+.youtube-player-wrap:has(#youtubeAreaPlayer[src="about:blank"])::after{content:"";position:absolute;inset:0;background:#000;pointer-events:none;}
+.youtube-player-wrap #youtubeAreaPlayer:not([src="about:blank"]){visibility:visible;}
