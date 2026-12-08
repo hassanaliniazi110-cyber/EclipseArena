@@ -537,6 +537,10 @@ const youtubeCommentWriteLimiter = rateLimit({
 app.get("/api/youtube/search", youtubeCommentsLimiter, async (req, res) => {
   const query = String(req.query.q || "").trim();
   const searchType = String(req.query.type || "video");
+  const durationFilter = String(req.query.duration || "");
+  if (durationFilter && (searchType !== "video" || !["short", "medium", "long"].includes(durationFilter))) {
+    return res.status(400).json({ error: "Video duration must be short, medium, or long and can only be used with video search." });
+  }
   if (!["video", "channel", "playlist"].includes(searchType)) {
     return res.status(400).json({ error: "Search type must be video, channel, or playlist." });
   }
@@ -556,6 +560,7 @@ app.get("/api/youtube/search", youtubeCommentsLimiter, async (req, res) => {
       safeSearch: "moderate",
       key: apiKey
     });
+    if (durationFilter) params.set("videoDuration", durationFilter);
     const upstream = await fetch("https://www.googleapis.com/youtube/v3/search?" + params.toString(), {
       headers: { "Accept": "application/json" },
       signal: AbortSignal.timeout(10000)
