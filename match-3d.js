@@ -2,11 +2,13 @@
   "use strict";
   const T = window.THREE;
   let sourceCanvas=null,wrap=null,glCanvas=null,hud=null,renderer=null,scene=null,camera=null;
-  let resizeObserver=null,lastWidth=0,lastHeight=0,active=false,raf=0,getState=null,lastRenderAt=0,lowPowerMode=false;
-  let playerModel,rivalModel,keeperHome,keeperAway,teammateModels=[],rivalSupportModels=[],ball,ballShadow,flightTrail,aimMarker,aimGuide,cameraTarget;
+  let resizeObserver=null,lastWidth=0,lastHeight=0,active=false,raf=0,getState=null,lastRenderAt=0,lowPowerMode=false,balancedPowerMode=false;
+  let playerModel,rivalModel,keeperHome,keeperAway,teammateModels=[],rivalSupportModels=[],ball,ballShadow,flightTrail,aimMarker,aimGuide,cameraTarget,cameraLookTarget;
   let hudMode,hudScore,hudClock,hudStatus,lastPlayerLabel="",cameraZoom=1,cameraMode="player";
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
   const FIELD_WIDTH=84,FIELD_LENGTH=130;
+  const GOAL_HALF_WIDTH=4.52,GOAL_HEIGHT=3.12,GOAL_DEPTH=2.5;
+  const PLAYER_SCALE=.92,KEEPER_SCALE=1,BALL_SCALE=.64,BALL_RADIUS=.22*BALL_SCALE;
   const mat=(color,extra)=>new T.MeshStandardMaterial(Object.assign({color:color||0xffffff,roughness:.62,metalness:.035},extra||{}));
   function box(parent,size,pos,material,cast,receive){
     const m=new T.Mesh(new T.BoxGeometry(size[0],size[1],size[2]),material);
@@ -52,11 +54,11 @@
     const shoulders=new T.Mesh(new T.SphereGeometry(.47,24,18),kit);shoulders.scale.set(1.03,.43,.72);shoulders.position.y=1.84;shoulders.castShadow=true;root.add(shoulders);
     const shortMesh=new T.Mesh(new T.SphereGeometry(.43,24,16),shorts);shortMesh.scale.set(1,.58,.72);shortMesh.position.y=.87;shortMesh.castShadow=true;root.add(shortMesh);
     const waist=new T.Mesh(new T.TorusGeometry(.39,.035,6,18),trim);waist.rotation.x=Math.PI/2;waist.position.y=1.08;root.add(waist);
-    const stripe=new T.Mesh(new T.BoxGeometry(.085,.78,.025),trim);stripe.position.set(.18,1.48,-.424);root.add(stripe);
+    const stripe=new T.Mesh(new T.BoxGeometry(.085,.78,.025),trim);stripe.position.set(.18,1.48,-.30);root.add(stripe);
     const stripe2=stripe.clone();stripe2.position.x=-.18;root.add(stripe2);
     const band=new T.Mesh(new T.BoxGeometry(.79,.055,.08),trim);band.position.set(0,1.88,-.02);root.add(band);
     const collar=new T.Mesh(new T.TorusGeometry(.145,.022,8,24),trim);collar.rotation.x=Math.PI/2;collar.position.set(0,1.93,-.035);root.add(collar);
-    const crest=new T.Mesh(new T.CircleGeometry(.075,20),trim);crest.position.set(.255,1.64,-.398);root.add(crest);
+    const crest=new T.Mesh(new T.CircleGeometry(.075,20),trim);crest.position.set(.255,1.64,-.29);root.add(crest);
     cylinder(root,.105,.12,.22,[0,2.02,0],skin,10);
     const head=new T.Mesh(new T.SphereGeometry(.235,32,24),skin);head.scale.set(.94,1.08,.94);head.position.y=2.22;head.castShadow=true;root.add(head);
     const cap=new T.Mesh(new T.SphereGeometry(.255,32,24,0,Math.PI*2,0,Math.PI*.72),hair);cap.position.set(0,2.285,0);cap.castShadow=true;root.add(cap);
@@ -73,8 +75,8 @@
     const mouth=new T.Mesh(new T.TorusGeometry(.035,.006,5,14,Math.PI),browMat);mouth.position.set(0,2.115,-.222);mouth.rotation.set(0,Math.PI,0);root.add(mouth);
     const numberTexture=textTexture(isKeeper?"1":String((name.length*7)%27+1),256,256,{color:"#fff",fontSize:150,shadow:"#08131e",shadowBlur:9});
     const number=new T.Mesh(new T.PlaneGeometry(.36,.42),new T.MeshBasicMaterial({map:numberTexture,transparent:true,side:T.DoubleSide,depthWrite:false}));
-    number.position.set(0,1.49,.466);root.add(number);
-    const frontNumber=new T.Mesh(new T.PlaneGeometry(.28,.34),new T.MeshBasicMaterial({map:numberTexture,transparent:true,side:T.DoubleSide,depthWrite:false}));frontNumber.position.set(0,1.49,-.435);frontNumber.rotation.y=Math.PI;root.add(frontNumber);
+    number.position.set(0,1.49,.34);root.add(number);
+    const frontNumber=new T.Mesh(new T.PlaneGeometry(.28,.34),new T.MeshBasicMaterial({map:numberTexture,transparent:true,side:T.DoubleSide,depthWrite:false}));frontNumber.position.set(0,1.49,-.34);frontNumber.rotation.y=Math.PI;root.add(frontNumber);
     const sleeveCuffMat=trim;[-1,1].forEach(side=>{const cuff=new T.Mesh(new T.TorusGeometry(.105,.018,6,16),sleeveCuffMat);cuff.rotation.y=Math.PI/2;cuff.position.set(side*.49,1.46,0);root.add(cuff);});
     const arms=[],legs=[];
     [-1,1].forEach(side=>{
@@ -98,7 +100,7 @@
     const halo=new T.Mesh(new T.RingGeometry(.68,.79,48),new T.MeshBasicMaterial({color:accentColor||"#75eaff",transparent:true,opacity:.16,side:T.DoubleSide,depthWrite:false}));
     halo.rotation.x=-Math.PI/2;halo.position.y=.035;root.add(halo);
     root.rotation.y=facing==="toward"?Math.PI:0;
-    root.scale.setScalar(isKeeper?1.48:1.42);root.userData={arms,legs,halo,label:nameLabel,isKeeper,phase:Math.random()*6.28,torso,head,kitMaterial:kit,sockMaterial:socks,trimMaterial:trim};return root;
+    root.scale.setScalar(isKeeper?KEEPER_SCALE:PLAYER_SCALE);root.userData={arms,legs,halo,label:nameLabel,isKeeper,phase:Math.random()*6.28,torso,head,kitMaterial:kit,sockMaterial:socks,trimMaterial:trim};return root;
   }
   function makeBall(){
     const group=new T.Group();
@@ -126,12 +128,13 @@
       const seam=new T.Mesh(new T.TorusGeometry(.18,.005,5,64),seamMaterial);
       seam.rotation.set(i*.92,(i+1)*.64,i*.48);group.add(seam);
     }
+    group.scale.setScalar(BALL_SCALE);
     return group;
   }
   function goal(z,direction){
     const root=new T.Group();scene.add(root);const frame=mat("#eaf6ff",{metalness:.55,roughness:.22});
     const net=new T.LineBasicMaterial({color:0xb9d9ec,transparent:true,opacity:.38});
-    const x1=-10.4,x2=10.4,top=5.45,back=z+direction*5.2;
+    const x1=-GOAL_HALF_WIDTH,x2=GOAL_HALF_WIDTH,top=GOAL_HEIGHT,back=z+direction*GOAL_DEPTH;
     segment(root,[x1,.1,z],[x1,top,z],.095,frame);segment(root,[x2,.1,z],[x2,top,z],.095,frame);
     segment(root,[x1,top,z],[x2,top,z],.095,frame);
     segment(root,[x1,.1,z],[x1,.1,back],.035,frame);segment(root,[x2,.1,z],[x2,.1,back],.035,frame);
@@ -177,20 +180,36 @@
     };
     boxMark(20.16,16.5,-L/2,1);boxMark(9.16,5.5,-L/2,1);
     boxMark(20.16,16.5,L/2,-1);boxMark(9.16,5.5,L/2,-1);
+    // Regulation-style penalty spots, penalty arcs and corner arcs scaled to this pitch.
+    const spotMaterial=new T.MeshBasicMaterial({color:0xeaf8ef});
+    const spot=(x,z)=>{const dot=new T.Mesh(new T.CircleGeometry(.18,20),spotMaterial);dot.rotation.x=-Math.PI/2;dot.position.set(x,y+.008,z);scene.add(dot);};
+    spot(0,0);
+    const penaltyDistance=11*(L/105),penaltyDepth=16.5*(L/105),penaltyRadius=9.15*(W/68);
+    const arcLimit=Math.acos(clamp((penaltyDepth-penaltyDistance)/penaltyRadius,-1,1));
+    [-1,1].forEach(side=>{
+      const spotZ=side*(L/2-penaltyDistance);spot(0,spotZ);
+      const arcPoints=[];
+      for(let i=0;i<=48;i++){const a=-arcLimit+(2*arcLimit*i)/48;arcPoints.push([Math.sin(a)*penaltyRadius,y+.006,spotZ-side*Math.cos(a)*penaltyRadius]);}
+      mark(arcPoints);
+    });
+    const cornerRadius=W/68;
+    [-1,1].forEach(sideX=>[-1,1].forEach(sideZ=>{
+      const points=[];for(let i=0;i<=16;i++){const a=(Math.PI/2)*i/16;points.push([sideX*(W/2-Math.cos(a)*cornerRadius),y+.006,sideZ*(L/2-Math.sin(a)*cornerRadius)]);}mark(points);
+    }));
     const sideStand=mat("#12263c",{roughness:.86});
     box(scene,[6.8,9,146],[-52,4.4,0],sideStand,false,true);
     box(scene,[6.8,9,146],[52,4.4,0],sideStand,false,true);
     box(scene,[100,9,6.8],[0,4.4,-76.5],sideStand,false,true);
     box(scene,[100,9,6.8],[0,4.4,76.5],sideStand,false,true);
     seats();
-    const led=mat("#06334a",{emissive:0x0879a0,emissiveIntensity:1.4,roughness:.35});
+    const led=mat("#173b16",{emissive:0x65b52f,emissiveIntensity:1.15,roughness:.35});
     [-1,1].forEach(side=>box(scene,[.24,.72,114],[side*39.2,.44,0],led,false,false));
     box(scene,[74,.72,.24],[0,.44,-60.85],led,false,false);
     box(scene,[74,.72,.24],[0,.44,60.85],led,false,false);
     goal(-FIELD_LENGTH/2,-1);goal(FIELD_LENGTH/2,1);
     scene.add(new T.HemisphereLight(0xadcfff,0x15251b,1.02));
     const sun=new T.DirectionalLight(0xffffff,2.05);sun.position.set(-25,48,38);sun.castShadow=true;
-    sun.shadow.mapSize.set(lowPowerMode?768:2048,lowPowerMode?768:2048);sun.shadow.camera.left=-78;sun.shadow.camera.right=78;sun.shadow.camera.top=88;sun.shadow.camera.bottom=-88;sun.shadow.camera.far=220;
+    sun.shadow.mapSize.set(lowPowerMode?512:balancedPowerMode?1024:2048,lowPowerMode?512:balancedPowerMode?1024:2048);sun.shadow.camera.left=-78;sun.shadow.camera.right=78;sun.shadow.camera.top=88;sun.shadow.camera.bottom=-88;sun.shadow.camera.far=220;
     sun.shadow.camera.near=1;sun.shadow.camera.far=180;sun.shadow.bias=-.00025;scene.add(sun);
     [[-60,18,-80],[60,18,-80],[-60,18,80],[60,18,80]].forEach((p,i)=>{
       cylinder(scene,.12,.16,17,[p[0],8.5,p[2]],mat("#25394c",{metalness:.55,roughness:.4}),8);
@@ -224,17 +243,17 @@
     rivalSupportModels=Array.from({length:4},()=>footballer("RIVAL","#e34b69","#ffdce4",false,"toward"));
     teammateModels.forEach(p=>scene.add(p));rivalSupportModels.forEach(p=>scene.add(p));
     ball=makeBall();scene.add(ball);
-    ballShadow=new T.Mesh(new T.CircleGeometry(.36,32),new T.MeshBasicMaterial({color:0x02080d,transparent:true,opacity:.36,depthWrite:false}));
+    ballShadow=new T.Mesh(new T.CircleGeometry(.23,32),new T.MeshBasicMaterial({color:0x02080d,transparent:true,opacity:.36,depthWrite:false}));
     ballShadow.rotation.x=-Math.PI/2;ballShadow.position.y=.035;scene.add(ballShadow);
     const trailGeometry=new T.BufferGeometry();
     trailGeometry.setAttribute("position",new T.BufferAttribute(new Float32Array(6),3));
-    flightTrail=new T.Line(trailGeometry,new T.LineBasicMaterial({color:0x8deaff,transparent:true,opacity:.72,depthWrite:false}));
+    flightTrail=new T.Line(trailGeometry,new T.LineBasicMaterial({color:0xc7ff4a,transparent:true,opacity:.72,depthWrite:false}));
     flightTrail.visible=false;scene.add(flightTrail);
     aimMarker=new T.Mesh(new T.RingGeometry(.7,.96,56),new T.MeshBasicMaterial({color:0xc7ff4a,transparent:true,opacity:.95,side:T.DoubleSide}));
     aimMarker.rotation.x=0;aimMarker.position.y=2.2;scene.add(aimMarker);
     const guideGeometry=new T.BufferGeometry().setFromPoints([new T.Vector3(0,.28,30),new T.Vector3(0,2,-FIELD_LENGTH/2-.7)]);
     aimGuide=new T.Line(guideGeometry,new T.LineDashedMaterial({color:0xc7ff4a,dashSize:1.25,gapSize:.72,transparent:true,opacity:.8}));aimGuide.computeLineDistances();scene.add(aimGuide);
-    cameraTarget=new T.Vector3(0,0,0);
+    cameraTarget=new T.Vector3(0,0,0);cameraLookTarget=new T.Vector3(0,0,0);
   }
   
   function resize(){
@@ -261,7 +280,6 @@
     const stride=moved>.018?.62:.075,phase=time*(moved>.018?12.5:2.1)+d.phase;
     d.legs[0].rotation.x=Math.sin(phase)*stride;d.legs[1].rotation.x=-Math.sin(phase)*stride;
     d.arms[0].rotation.x=-Math.sin(phase)*stride*.58;d.arms[1].rotation.x=Math.sin(phase)*stride*.58;
-    model.position.y=moved>.018?Math.abs(Math.sin(phase*2))*.035:Math.sin(phase)*.008;
     if(d.torso){d.torso.rotation.z=Math.sin(phase)*.025;d.torso.rotation.x=moved>.018?-.055:Math.sin(phase)*.008;}
     if(d.head){d.head.rotation.x=Math.sin(phase*.5)*.012;d.head.rotation.z=-Math.sin(phase)*.012;}
     model.position.y=.035+(moved>.018?Math.abs(Math.sin(phase*2))*.045:Math.abs(Math.sin(phase*2))*.008);
@@ -282,9 +300,9 @@
     const fromX=Number.isFinite(a.fromX)?a.fromX:.5;
     const toX=Number.isFinite(a.toX)?a.toX:.5;
     const toY=Number.isFinite(a.toY)?a.toY:.27;
-    const startX=(fromX-.5)*12,endX=(toX-.5)*22;
+    const startX=(fromX-.5)*12,endX=(toX-.5)*10.5;
     const startZ=keeperMode?-36:30,endZ=-FIELD_LENGTH/2-.6;
-    const endHeight=.22+clamp((.105-toY)/.097,0,1)*4.25;
+    const endHeight=.15+clamp((.105-toY)/.097,0,1)*(GOAL_HEIGHT-BALL_RADIUS-.2);
     const startHeight=keeperMode?1.45:.36;
     const curve=Math.sin(Math.PI*t)*(Number(a.curve)||0)*18;
     const arc=(keeperMode?3.8:4.5)*Math.sin(Math.PI*t);
@@ -301,7 +319,7 @@
   }
   function updateBallShadow(){
     if(!ballShadow||!ball)return;
-    const height=Math.max(0,ball.position.y-.28);
+    const height=Math.max(0,ball.position.y-BALL_RADIUS);
     ballShadow.position.set(ball.position.x,.035,ball.position.z);
     const scale=1+height*.12;ballShadow.scale.set(scale,scale,1);
     ballShadow.material.opacity=Math.max(.09,.36-height*.055);
@@ -356,7 +374,7 @@
         const eased=1-Math.pow(1-diveT,2);
         const launch=clamp(diveT/.3,0,1),recovery=clamp((diveT-.62)/.38,0,1);
         const reach=eased*(1-recovery*.92);
-        const targetReach=clamp((Number(shot.x)-.5)*FIELD_WIDTH*.48,-7.2,7.2);
+        const targetReach=clamp((Number(shot.x)-.5)*FIELD_WIDTH*.48,-4.05,4.05);
         keeperAway.position.x=targetReach*reach;
         keeperAway.position.y=.025+Math.sin(Math.PI*launch)*.16*(1-recovery);
         keeperAway.position.z=-FIELD_LENGTH/2+1.2-.38*reach;
@@ -375,7 +393,7 @@
       const h2hPreview=Boolean(m.hasBall)&&m.player.y<=.53&&!m.shotAnim&&!s.finished;
       aimMarker.visible=h2hPreview;
       if(h2hPreview){
-        const tx=(h2hTargetX-.5)*FIELD_WIDTH,ty=2.65,tz=-FIELD_LENGTH/2-.7;
+        const tx=(h2hTargetX-.5)*FIELD_WIDTH*.54,ty=2.65,tz=-FIELD_LENGTH/2-.7;
         aimMarker.position.set(tx,ty,tz);
         aimGuide.geometry.setFromPoints([new T.Vector3((m.ball.x-.5)*FIELD_WIDTH,.28,(m.ball.y-.5)*FIELD_LENGTH),new T.Vector3(tx,ty,tz)]);aimGuide.computeLineDistances();aimGuide.visible=true;
       }else if(aimGuide)aimGuide.visible=false;
@@ -383,17 +401,17 @@
       if(matchShot){
         const t=clamp((now-matchShot.start)/(matchShot.duration||720),0,1),ease=1-Math.pow(1-t,2);
         const sx=(matchShot.fromX-.5)*FIELD_WIDTH,sz=(matchShot.fromY-.5)*FIELD_LENGTH;
-        const ex=(matchShot.toX-.5)*FIELD_WIDTH,ez=-FIELD_LENGTH/2-.55;
-        const height=.24+Math.sin(Math.PI*t)*3.35;
+        const ex=(matchShot.toX-.5)*FIELD_WIDTH*.54,ez=-FIELD_LENGTH/2-.55;
+        const height=.15+Math.sin(Math.PI*t)*3.35;
         ball.position.set(sx+(ex-sx)*ease,height,sz+(ez-sz)*ease);
         const tailT=Math.max(0,t-.16),tailEase=1-Math.pow(1-tailT,2);
         const attr=flightTrail.geometry.attributes.position;
-        attr.setXYZ(0,sx+(ex-sx)*tailEase,.24+Math.sin(Math.PI*tailT)*3.35,sz+(ez-sz)*tailEase);
+        attr.setXYZ(0,sx+(ex-sx)*tailEase,.15+Math.sin(Math.PI*tailT)*3.35,sz+(ez-sz)*tailEase);
         attr.setXYZ(1,ball.position.x,ball.position.y,ball.position.z);
         attr.needsUpdate=true;flightTrail.geometry.computeBoundingSphere();flightTrail.visible=t>.02&&t<.98;
       }else{
         flightTrail.visible=false;
-        ball.position.set((m.ball.x-.5)*FIELD_WIDTH,.24,(m.ball.y-.5)*FIELD_LENGTH);
+        ball.position.set((m.ball.x-.5)*FIELD_WIDTH,.15,(m.ball.y-.5)*FIELD_LENGTH);
       }
     }else{
       teammateModels.forEach(p=>p.visible=false);rivalSupportModels.forEach(p=>p.visible=false);rivalModel.visible=false;keeperHome.visible=false;keeperAway.visible=true;
@@ -410,7 +428,7 @@
         const launch=clamp(raw/.34,0,1),landing=clamp((raw-.62)/.38,0,1);
         const eased=1-Math.pow(1-raw,2),reach=eased*(1-landing*.94);
         // Follow the selected shot lane with the same mirrored body orientation as H2H.
-        keeperAway.position.x=targetX*18*reach;
+        keeperAway.position.x=targetX*9*reach;
         keeperAway.position.y=.035+Math.sin(Math.PI*launch)*.16*(1-landing);
         keeperAway.position.z=-FIELD_LENGTH/2+1.2-.38*reach;
         keeperAway.rotation.z=side*1.28*reach;keeperAway.rotation.x=-.14*reach;
@@ -425,8 +443,8 @@
       }
       aimMarker.visible=!keeperMode&&!s.finished&&!s.ballAnim;
       if(aimMarker.visible){
-        const targetX=((s.aim.x===undefined?.5:s.aim.x)-.5)*22;
-        const targetY=.22+clamp((.105-(s.aim.y===undefined?.055:s.aim.y))/.097,0,1)*4.25;
+        const targetX=((s.aim.x===undefined?.5:s.aim.x)-.5)*10.5;
+        const targetY=.15+clamp((.105-(s.aim.y===undefined?.055:s.aim.y))/.097,0,1)*(GOAL_HEIGHT-BALL_RADIUS-.2);
         aimMarker.position.set(targetX,targetY,-FIELD_LENGTH/2-.7);
         const startX=(.522-.5)*FIELD_WIDTH,startZ=(.735-.5)*FIELD_LENGTH;
         aimGuide.geometry.setFromPoints([new T.Vector3(startX,.28,startZ),new T.Vector3(targetX,targetY,-FIELD_LENGTH/2-.7)]);aimGuide.computeLineDistances();aimGuide.visible=true;
@@ -438,7 +456,7 @@
       }else{
         flightTrail.visible=false;
         const bx=keeperMode?.5:.522,by=keeperMode?.2:.735;
-        ball.position.set((bx-.5)*FIELD_WIDTH,.24,(by-.5)*FIELD_LENGTH);
+        ball.position.set((bx-.5)*FIELD_WIDTH,.15,(by-.5)*FIELD_LENGTH);
       }
     }
     const moving=Boolean(s.ballAnim);
@@ -460,8 +478,8 @@
       camX=0;camY=FIELD_LENGTH*1.08;camZ=12;
       lookX=0;lookY=0;lookAtZ=0;
     }else if(cameraMode==="player"){
-      camX=focusX;camY=4.8;camZ=playerZ+3.8;
-      lookX=focusX;lookY=2.4;lookAtZ=playerZ-20;
+      camX=focusX;camY=4.8;camZ=playerZ+5.8;
+      lookX=focusX;lookY=1.4;lookAtZ=playerZ-23;
     }else{
       camX=focusX*.72;camY=23;camZ=playerZ+25;
       lookX=focusX*.45;lookY=0;lookAtZ=playerZ-17;
@@ -472,7 +490,7 @@
     camera.position.x+=(camX-camera.position.x)*.085;
     camera.position.y+=(camY-camera.position.y)*.085;
     camera.position.z+=(camZ-camera.position.z)*.085;
-    cameraTarget.lerp(new T.Vector3(lookX,lookY,lookAtZ),.09);
+    cameraLookTarget.set(lookX,lookY,lookAtZ);cameraTarget.lerp(cameraLookTarget,.09);
     camera.lookAt(cameraTarget);renderer.render(scene,camera);
   }
   function init(canvas,getter){
@@ -486,14 +504,16 @@
       wrap.appendChild(hud);hudMode=hud.querySelector(".apex-3d-hud-mode");hudScore=hud.querySelector(".apex-3d-hud-score");hudClock=hud.querySelector(".apex-3d-hud-clock");hudStatus=hud.querySelector(".apex-3d-hud-status");
       const isIPad=/iPad/i.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&Number(navigator.maxTouchPoints)>1);
       const isTouchTablet=Boolean(window.matchMedia?.("(pointer: coarse)").matches&&window.matchMedia?.("(max-width: 1280px)").matches);
-      lowPowerMode=Boolean(isIPad||isTouchTablet||window.matchMedia?.("(max-width: 800px)").matches||Number(navigator.hardwareConcurrency||8)<=4||Number(navigator.deviceMemory||8)<=4||navigator.connection?.saveData);
+      balancedPowerMode=Boolean(isIPad||isTouchTablet||window.matchMedia?.("(max-width: 800px)").matches);
+      lowPowerMode=Boolean(Number(navigator.hardwareConcurrency||8)<=4||Number(navigator.deviceMemory||8)<=4||navigator.connection?.saveData);
       renderer=new T.WebGLRenderer({canvas:glCanvas,antialias:!lowPowerMode,alpha:false,powerPreference:"high-performance"});
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,lowPowerMode?1:1.5));renderer.shadowMap.enabled=!lowPowerMode;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=!lowPowerMode;renderer.shadowMap.needsUpdate=true;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,lowPowerMode?1:balancedPowerMode?1.25:1.6));renderer.shadowMap.enabled=!lowPowerMode;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=!lowPowerMode;renderer.shadowMap.needsUpdate=true;
       renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.22;
       if("outputColorSpace" in renderer)renderer.outputColorSpace=T.SRGBColorSpace;
       scene=new T.Scene();camera=new T.PerspectiveCamera(47,1,.1,400);camera.position.set(0,23,29);camera.zoom=cameraZoom;camera.updateProjectionMatrix();
       buildScene();buildActors();resize();sourceCanvas.classList.add("apex-2d-hidden");
-      glCanvas.addEventListener("webglcontextlost",e=>{e.preventDefault();cancelAnimationFrame(raf);sourceCanvas.classList.remove("apex-2d-hidden");glCanvas.style.display="none";hud.style.display="none";active=false;console.warn("Apex 3D context lost; switched to the 2D match view.");});
+      glCanvas.addEventListener("webglcontextlost",e=>{e.preventDefault();cancelAnimationFrame(raf);raf=0;sourceCanvas.classList.remove("apex-2d-hidden");glCanvas.style.display="none";hud.style.display="none";active=false;console.warn("Apex 3D context lost; switched to the 2D match view.");});
+      glCanvas.addEventListener("webglcontextrestored",()=>{if(!renderer||!sourceCanvas||!glCanvas||!hud)return;try{lastWidth=0;lastHeight=0;glCanvas.style.display="block";hud.style.display="block";renderer.shadowMap.needsUpdate=true;resize();sourceCanvas.classList.add("apex-2d-hidden");active=true;if(!document.hidden)raf=requestAnimationFrame(render);}catch(error){active=false;sourceCanvas.classList.remove("apex-2d-hidden");glCanvas.style.display="none";hud.style.display="none";console.warn("Apex 3D restore failed; keeping the 2D match view.",error);}});
       if(window.ResizeObserver){resizeObserver=new ResizeObserver(resize);resizeObserver.observe(sourceCanvas);resizeObserver.observe(wrap);}
       window.addEventListener("resize",resize,{passive:true});
       document.addEventListener("visibilitychange",()=>{if(!active||!renderer)return;if(document.hidden){cancelAnimationFrame(raf);raf=0;}else if(!raf){raf=requestAnimationFrame(render);}});
