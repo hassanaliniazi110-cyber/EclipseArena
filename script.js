@@ -3012,6 +3012,39 @@ const goalkeepers = [
         }
         const title=document.createElement("h4");title.textContent=video.title||"YouTube video";
         const channel=document.createElement("p");channel.textContent=video.channelTitle||"";
+        const channelId=video.kind==="channel"?String(video.resourceId||""):"";
+        if(channelId){
+          const channelIdRow=document.createElement("div");
+          channelIdRow.className="youtube-channel-id-row";
+          channelIdRow.style.cssText="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0";
+          const channelIdLabel=document.createElement("span");
+          channelIdLabel.textContent="Channel ID:";
+          channelIdLabel.style.cssText="color:#C7FF4A;font-weight:700";
+          const channelIdValue=document.createElement("code");
+          channelIdValue.textContent=channelId;
+          channelIdValue.style.cssText="overflow-wrap:anywhere;user-select:all;color:#f3f6ec";
+          const copyChannelId=document.createElement("button");
+          copyChannelId.type="button";copyChannelId.textContent="COPY ID";
+          copyChannelId.style.cssText="padding:6px 10px;border:1px solid #C7FF4A;border-radius:7px;background:#10150b;color:#C7FF4A;font-weight:700";
+          copyChannelId.addEventListener("click",async()=>{
+            try{await navigator.clipboard.writeText(channelId);copyChannelId.textContent="COPIED";}
+            catch(_){const selection=document.createRange();selection.selectNodeContents(channelIdValue);const range=window.getSelection();range.removeAllRanges();range.addRange(selection);copyChannelId.textContent="SELECT ID";}
+          });
+          const subscribeChannel=document.createElement("button");
+          subscribeChannel.type="button";subscribeChannel.textContent="SUBSCRIBE";
+          subscribeChannel.style.cssText="padding:6px 10px;border:1px solid #C7FF4A;border-radius:7px;background:#C7FF4A;color:#10150b;font-weight:800";
+          subscribeChannel.addEventListener("click",async()=>{
+            if(!onlineCfg.base||!onlineCfg.token){$("youtubeAreaStatus").textContent="Sign in to Apex Strikers first, then connect your YouTube account with Google.";return;}
+            subscribeChannel.disabled=true;$("youtubeAreaStatus").textContent="Sending subscription request to YouTube…";
+            try{
+              const result=await api("/api/youtube/actions",{method:"POST",body:JSON.stringify({action:"subscribe",channelId})});
+              $("youtubeAreaStatus").textContent=result.result?.id?"Subscribed to "+(video.channelTitle||"channel")+". Subscription ID: "+result.result.id:"Subscription request completed.";
+            }catch(error){$("youtubeAreaStatus").textContent=error.message||"YouTube subscription failed.";}
+            finally{subscribeChannel.disabled=false;}
+          });
+          channelIdRow.append(channelIdLabel,channelIdValue,copyChannelId,subscribeChannel);
+          card.appendChild(channelIdRow);
+        }
         const description=document.createElement("p");description.textContent=video.description||"";
         description.className="youtube-channel-description";
         const actions=document.createElement("div");actions.className="youtube-channel-links";
