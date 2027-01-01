@@ -538,6 +538,10 @@ app.get("/api/youtube/search", youtubeCommentsLimiter, async (req, res) => {
   const query = String(req.query.q || "").trim();
   const searchType = String(req.query.type || "video");
   const durationFilter = String(req.query.duration || "");
+  const pageToken = String(req.query.pageToken || "");
+  if (pageToken && !/^[A-Za-z0-9_-]{1,500}$/.test(pageToken)) {
+    return res.status(400).json({ error: "Invalid YouTube search page token." });
+  }
   if (durationFilter && (searchType !== "video" || !["short", "medium", "long"].includes(durationFilter))) {
     return res.status(400).json({ error: "Video duration must be short, medium, or long and can only be used with video search." });
   }
@@ -561,6 +565,7 @@ app.get("/api/youtube/search", youtubeCommentsLimiter, async (req, res) => {
       key: apiKey
     });
     if (durationFilter) params.set("videoDuration", durationFilter);
+    if (pageToken) params.set("pageToken", pageToken);
     const upstream = await fetch("https://www.googleapis.com/youtube/v3/search?" + params.toString(), {
       headers: { "Accept": "application/json" },
       signal: AbortSignal.timeout(10000)
@@ -589,7 +594,7 @@ app.get("/api/youtube/search", youtubeCommentsLimiter, async (req, res) => {
         thumbnail: String(snippet.thumbnails?.medium?.url || snippet.thumbnails?.default?.url || "")
       }];
     });
-    return res.json({ results });
+    return res.json({ results, nextPageToken: String(payload.nextPageToken || "") });
   } catch (error) {
     console.error("[YouTube search request]", error.name || "Error");
     return res.status(504).json({ error: "YouTube search timed out. Please try again." });
