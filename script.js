@@ -2986,24 +2986,43 @@ const goalkeepers = [
   youtubeLiveResults.innerHTML='<div class="youtube-section-title"><h3>LIVE YOUTUBE RESULTS</h3><span>Powered by YouTube Data API</span></div><div id="youtubeLiveResultGrid" class="youtube-channel-grid"></div>';
   $("youtubeSearchForm").insertAdjacentElement("afterend",youtubeLiveResults);
   let youtubeSearchSequence=0;
-  async function youtubeSearch(query){
+  let youtubeSearchNextPageToken="";
+  let youtubeSearchActiveTerm="";
+  let youtubeSearchActiveType="video";
+  let youtubeSearchLoading=false;
+  const youtubeSearchMore=document.createElement("button");
+  youtubeSearchMore.type="button";
+  youtubeSearchMore.textContent="LOAD MORE VIDEOS";
+  youtubeSearchMore.hidden=true;
+  youtubeSearchMore.style.cssText="display:block;margin:16px auto;padding:12px 20px;border:1px solid #C7FF4A;border-radius:10px;background:#10150b;color:#C7FF4A;font-weight:800;cursor:pointer";
+  youtubeLiveResults.appendChild(youtubeSearchMore);
+  async function youtubeSearch(query,append=false){
     const term=String(query||"").trim();
     $("youtubeSearchInput").value=term;
     // The legacy channel directory was removed from the page; do not call its renderer here.
     youtubeLiveResults.hidden=true;
     if(term.length<2){$("youtubeAreaStatus").textContent="Enter at least 2 characters to search YouTube.";return;}
-    const sequence=++youtubeSearchSequence;
+    const sequence=append?youtubeSearchSequence:++youtubeSearchSequence;
+    if(!append){
+      youtubeSearchActiveTerm=term;
+      youtubeSearchActiveType=$("youtubeSearchType")?.value||"video";
+      youtubeSearchNextPageToken="";
+      youtubeSearchMore.hidden=true;
+    }
+    if(youtubeSearchLoading)return;
     if(!onlineCfg.base){$("youtubeAreaStatus").textContent="Live YouTube search needs the Apex Strikers backend URL in config.js. The built-in directory still works.";return;}
-    $("youtubeAreaStatus").textContent="Searching YouTube…";
+    youtubeSearchLoading=true;
+    $("youtubeAreaStatus").textContent=append?"Loading more matching videos…":"Searching YouTube…";
     try{
-      const response=await fetch(onlineCfg.base+"/api/youtube/search?q="+encodeURIComponent(term)+"&type="+encodeURIComponent($("youtubeSearchType")?.value||"video"),{headers:{"Accept":"application/json"}});
+      const searchUrl=onlineCfg.base+"/api/youtube/search?q="+encodeURIComponent(youtubeSearchActiveTerm)+"&type="+encodeURIComponent(youtubeSearchActiveType)+(append&&youtubeSearchNextPageToken?"&pageToken="+encodeURIComponent(youtubeSearchNextPageToken):"");
+      const response=await fetch(searchUrl,{headers:{"Accept":"application/json"}});
       const payload=await response.json().catch(()=>({}));
       if(sequence!==youtubeSearchSequence)return;
       if(!response.ok)throw new Error(payload.error||"YouTube search could not be completed.");
       const grid=$("youtubeLiveResultGrid");
-      grid.replaceChildren();
+      if(!append)grid.replaceChildren();
       const videos=Array.isArray(payload.results)?payload.results:[];
-      if(!videos.length){$("youtubeAreaStatus").textContent="No YouTube results found for “"+term+"”.";return;}
+      if(!videos.length&&!append){$("youtubeAreaStatus").textContent="No YouTube results found for “"+term+"”.";youtubeSearchMore.hidden=true;return;}
       videos.forEach(video=>{
         const card=document.createElement("article");
         card.className="youtube-channel-card";
@@ -3067,12 +3086,25 @@ const goalkeepers = [
         card.append(title,channel,description,actions);
         grid.appendChild(card);
       });
+      youtubeSearchNextPageToken=String(payload.nextPageToken||"");
       youtubeLiveResults.hidden=false;
-      $("youtubeAreaStatus").textContent="Found "+videos.length+" YouTube results. Choose an action to continue.";
+      youtubeSearchMore.hidden=!youtubeSearchNextPageToken;
+      $("youtubeAreaStatus").textContent=append?"Loaded "+videos.length+" more videos related to “"+youtubeSearchActiveTerm+"”.":"Found "+videos.length+" YouTube results for “"+youtubeSearchActiveTerm+"”.";
     }catch(error){
       if(sequence!==youtubeSearchSequence)return;
       $("youtubeAreaStatus").textContent=(error.message||"YouTube search failed.")+" You can still browse the built-in directory below.";
+    }finally{
+      youtubeSearchLoading=false;
     }
+  }
+  youtubeSearchMore.addEventListener("click",()=>{if(youtubeSearchNextPageToken)youtubeSearch(youtubeSearchActiveTerm,true);});
+  if("IntersectionObserver" in window){
+    const youtubeSearchObserver=new IntersectionObserver(entries=>{
+      if(entries.some(entry=>entry.isIntersecting)&&!youtubeSearchMore.hidden&&!youtubeSearchLoading&&youtubeSearchNextPageToken){
+        youtubeSearch(youtubeSearchActiveTerm,true);
+      }
+    },{root:null,rootMargin:"500px 0px",threshold:0});
+    youtubeSearchObserver.observe(youtubeSearchMore);
   }
   $("youtubeSearchForm").addEventListener("submit",e=>{e.preventDefault();youtubeSearch($("youtubeSearchInput").value);});
   document.querySelectorAll("[data-youtube-search]").forEach(b=>b.addEventListener("click",()=>youtubeSearch(b.dataset.youtubeSearch)));
