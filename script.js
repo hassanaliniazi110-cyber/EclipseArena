@@ -3158,7 +3158,7 @@ const goalkeepers = [
 
     const shortsScroller=document.createElement("div");
     shortsScroller.id="youtubeShortsScroller";
-    shortsScroller.style.cssText="position:absolute;top:42px;left:50%;right:auto;bottom:0;z-index:10;height:auto;width:min(100%,420px);max-width:100%;transform:translateX(-50%);box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scroll-snap-type:y mandatory;border-radius:0 0 10px 10px;background:#050705";
+    shortsScroller.style.cssText="position:absolute;inset:42px 0 0;z-index:10;display:flex;flex-direction:column;align-items:center;width:100%;height:auto;box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scroll-snap-type:y mandatory;border-radius:0 0 10px 10px;background:#050705";
     const shortsSentinel=document.createElement("div");
     shortsSentinel.id="youtubeShortsLoadSentinel";
     shortsSentinel.setAttribute("aria-hidden","true");
@@ -3167,8 +3167,8 @@ const goalkeepers = [
     shortsScroller.append(shorts.grid,shortsSentinel);
     shorts.section.style.cssText="position:absolute;inset:0;z-index:9;margin:0;padding:0;background:#050705;overflow:hidden";
     shorts.section.querySelector(".youtube-section-title").style.cssText="position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;padding:10px 12px;background:#080b06;border-bottom:1px solid rgba(199,255,74,.25)";
-    shorts.grid.style.cssText="display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:100%;gap:0;padding:0;width:100%;height:100%;margin:0 auto;box-sizing:border-box";
-    shortsSentinel.style.cssText="height:8px;width:100%";
+    shorts.grid.style.cssText="display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:100%;gap:0;padding:0;width:min(100%,420px);max-width:420px;height:100%;min-height:100%;margin:0 auto;box-sizing:border-box;flex:0 0 100%";
+    shortsSentinel.style.cssText="height:8px;width:min(100%,420px);max-width:420px;flex:0 0 8px";
     shortsModeButton.addEventListener("click",()=>{
       const active=playerWrap.dataset.shortsMode!=="true";
       playerWrap.dataset.shortsMode=active?"true":"false";
