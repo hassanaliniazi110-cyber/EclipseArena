@@ -3194,6 +3194,7 @@ const goalkeepers = [
     function playPickedVideo(video,isShort){
       const id=String(video.resourceId||"");
       if(!/^[A-Za-z0-9_-]{11}$/.test(id))return;
+      if(!isShort)window.apexCloseYouTubeShorts?.();
       const frame=$("youtubeAreaPlayer");
       playerWrap.dataset.videoSelected="true";
       frame.src="https://www.youtube-nocookie.com/embed/"+encodeURIComponent(id)+"?autoplay=1&playsinline=1&controls=1&rel=0";
