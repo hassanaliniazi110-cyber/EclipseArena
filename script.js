@@ -3072,6 +3072,7 @@ const goalkeepers = [
         if(video.kind==="video"){
           const play=document.createElement("button");play.type="button";play.textContent="PLAY IN APEX";
           play.addEventListener("click",()=>{
+            window.apexCloseYouTubeShorts?.();
             const frame=$("youtubeAreaPlayer");const wrap=frame.closest(".youtube-player-wrap");if(wrap)wrap.dataset.videoSelected="true";
             frame.src="https://www.youtube-nocookie.com/embed/"+encodeURIComponent(video.resourceId)+"?autoplay=1&playsinline=1&rel=0";
             frame.scrollIntoView({behavior:"smooth",block:"center"});
@@ -3174,7 +3175,12 @@ const goalkeepers = [
       playerWrap.dataset.shortsMode=active?"true":"false";
       shorts.section.hidden=!active;
       shortsModeButton.textContent=active?"EXIT SHORTS PLAYER":"OPEN SHORTS IN PLAYER";
-      if(active){shortsScroller.scrollTop=0;shortsScroller.focus?.();}
+      if(active){
+        shortsScroller.scrollTop=0;shortsScroller.focus?.();
+        scheduleShortActivation();
+      }else{
+        closeShortsPlayer();
+      }
     });
 
     const randomTerms=["football highlights","Minecraft gaming","Roblox gameplay","FC Mobile","funny videos","science discoveries","football skills","Minecraft shorts","Roblox shorts","football edits","animal clips","football skills tutorials"];
@@ -3202,6 +3208,8 @@ const goalkeepers = [
       const card=document.createElement("article");
       card.className=isShort?"youtube-channel-card youtube-short-card":"youtube-channel-card";
       card.dataset.videoId=id;
+      card._apexYouTubeVideo=video;
+      card.dataset.shortPlaying="false";
       card.style.cssText=isShort
         ?"position:relative;display:block;box-sizing:border-box;width:100%;height:100%;min-height:100%;padding:0;overflow:hidden;scroll-snap-align:start;border:0;border-radius:0;background:#000;text-align:center"
         :"min-width:0;display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid rgba(199,255,74,.2);border-radius:10px;background:#0d1109";
@@ -3209,7 +3217,7 @@ const goalkeepers = [
         const img=document.createElement("img");
         img.src=video.thumbnail;img.alt="";img.loading="lazy";img.referrerPolicy="no-referrer";
         img.style.cssText=isShort
-          ?"position:absolute;inset:0;display:block;width:100%;height:100%;max-width:none;max-height:none;object-fit:cover;border-radius:0;background:#000"
+          ?"position:absolute;inset:0;z-index:0;display:block;width:100%;height:100%;max-width:none;max-height:none;object-fit:cover;border-radius:0;background:#000"
           :"display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:#000";
         card.appendChild(img);
       }
@@ -3219,29 +3227,76 @@ const goalkeepers = [
       const channel=document.createElement("p");
       channel.textContent=video.channelTitle||"";
       channel.style.cssText=isShort?"position:absolute;z-index:2;left:22px;right:22px;bottom:46px;margin:0;color:#d4dec9;font-size:12px;text-align:left;text-shadow:0 1px 4px #000":"margin:0;color:#aab69b;font-size:12px";
-      const play=document.createElement("button");
-      play.type="button";play.textContent=isShort?"▶ WATCH SHORT":"▶ PLAY VIDEO";
-      play.style.cssText=isShort?"position:absolute;z-index:3;left:12px;bottom:12px;padding:11px 17px;border:1px solid #C7FF4A;border-radius:8px;background:rgba(8,11,6,.92);color:#C7FF4A;font-weight:800;letter-spacing:.04em":"padding:10px 16px;border:1px solid #C7FF4A;border-radius:8px;background:#080b06;color:#C7FF4A;font-weight:800;letter-spacing:.04em";
-      play.addEventListener("click",()=>{
-        if(isShort){
-          card.querySelector("iframe")?.remove();
-          const frame=document.createElement("iframe");
-          frame.title=video.title||"YouTube Short";
-          frame.src="https://www.youtube-nocookie.com/embed/"+encodeURIComponent(id)+"?autoplay=1&playsinline=1&controls=1&rel=0";
-          frame.allow="accelerometer;autoplay;clipboard-write;encrypted-media;gyroscope;picture-in-picture;web-share";
-          frame.allowFullscreen=true;frame.referrerPolicy="strict-origin-when-cross-origin";
-          frame.style.cssText="position:absolute;inset:0;display:block;width:100%;height:100%;min-height:0;aspect-ratio:auto;border:0;background:#000;border-radius:0";
-          const thumb=card.querySelector("img");if(thumb)thumb.replaceWith(frame);else card.prepend(frame);
-          play.remove();
-          if(typeof window.apexYouTubeSelectVideo==="function")window.apexYouTubeSelectVideo(id,video.title||"YouTube Short");
-          if(typeof apexYouTubeActiveVideoHandler==="function")apexYouTubeActiveVideoHandler(id);
-          $("youtubeAreaStatus").textContent="Playing Short: "+(video.title||"YouTube Short");
-        }else playPickedVideo(video,false);
-      });
-      card.append(title,channel,play);
+      card.append(title,channel);
+      if(!isShort){
+        const play=document.createElement("button");
+        play.type="button";play.textContent="▶ PLAY VIDEO";
+        play.style.cssText="padding:10px 16px;border:1px solid #C7FF4A;border-radius:8px;background:#080b06;color:#C7FF4A;font-weight:800;letter-spacing:.04em";
+        play.addEventListener("click",()=>playPickedVideo(video,false));
+        card.appendChild(play);
+      }
       return card;
     }
 
+    let activeShortCard=null,shortsPlaybackObserver=null,shortActivationFrame=0;
+    function stopShortPlayback(card){
+      if(!card)return;
+      card.querySelector("iframe.youtube-short-autoplay-frame")?.remove();
+      card.dataset.shortPlaying="false";
+      if(activeShortCard===card)activeShortCard=null;
+    }
+    function activateShortCard(card){
+      if(!card||shorts.section.hidden||playerWrap.dataset.shortsMode!=="true")return;
+      const video=card._apexYouTubeVideo||{};
+      const id=String(video.resourceId||card.dataset.videoId||"");
+      if(!/^[A-Za-z0-9_-]{11}$/.test(id))return;
+      if(activeShortCard===card&&card.querySelector("iframe.youtube-short-autoplay-frame"))return;
+      if(activeShortCard)stopShortPlayback(activeShortCard);
+      const frame=document.createElement("iframe");
+      frame.className="youtube-short-autoplay-frame";
+      frame.title=video.title||"YouTube Short";
+      frame.src="https://www.youtube-nocookie.com/embed/"+encodeURIComponent(id)+"?autoplay=1&mute=1&playsinline=1&controls=1&rel=0";
+      frame.allow="accelerometer;autoplay;clipboard-write;encrypted-media;gyroscope;picture-in-picture;web-share";
+      frame.allowFullscreen=true;
+      frame.referrerPolicy="strict-origin-when-cross-origin";
+      frame.loading="eager";
+      frame.style.cssText="position:absolute;inset:0;z-index:1;display:block;width:100%;height:100%;min-height:0;aspect-ratio:auto;border:0;background:#000;border-radius:0";
+      card.appendChild(frame);
+      card.dataset.shortPlaying="true";
+      activeShortCard=card;
+      if(typeof window.apexYouTubeSelectVideo==="function")window.apexYouTubeSelectVideo(id,video.title||"YouTube Short");
+      if(typeof apexYouTubeActiveVideoHandler==="function")apexYouTubeActiveVideoHandler(id);
+      $("youtubeAreaStatus").textContent="Now playing Short: "+(video.title||"YouTube Short");
+    }
+    function activateMostVisibleShort(){
+      if(shorts.section.hidden||playerWrap.dataset.shortsMode!=="true")return;
+      const viewport=shortsScroller.getBoundingClientRect();
+      let bestCard=null,bestRatio=0;
+      shorts.grid.querySelectorAll(".youtube-short-card").forEach(card=>{
+        const rect=card.getBoundingClientRect();
+        const width=Math.max(0,Math.min(rect.right,viewport.right)-Math.max(rect.left,viewport.left));
+        const height=Math.max(0,Math.min(rect.bottom,viewport.bottom)-Math.max(rect.top,viewport.top));
+        const area=rect.width*rect.height;
+        const ratio=area>0?(width*height)/area:0;
+        if(ratio>bestRatio){bestRatio=ratio;bestCard=card;}
+      });
+      if(bestCard&&bestRatio>=0.55)activateShortCard(bestCard);
+      else if(activeShortCard)stopShortPlayback(activeShortCard);
+    }
+    function scheduleShortActivation(){
+      if(shortActivationFrame)return;
+      shortActivationFrame=window.requestAnimationFrame(()=>{
+        shortActivationFrame=0;
+        activateMostVisibleShort();
+      });
+    }
+    function closeShortsPlayer(){
+      playerWrap.dataset.shortsMode="false";
+      shorts.section.hidden=true;
+      shortsModeButton.textContent="OPEN SHORTS IN PLAYER";
+      if(activeShortCard)stopShortPlayback(activeShortCard);
+    }
+    window.apexCloseYouTubeShorts=closeShortsPlayer;
     let shortAutoPaused=false,shortObserverActive=false;
     async function loadFeed(feed,isShort){
       const key=isShort?"shorts":"home";
@@ -3272,7 +3327,9 @@ const goalkeepers = [
         }
         fresh.forEach(video=>{
           feedState.seen.add(String(video.resourceId));
-          feed.grid.appendChild(cardFor(video,isShort));
+          const card=cardFor(video,isShort);
+          feed.grid.appendChild(card);
+          if(isShort&&shortsPlaybackObserver)shortsPlaybackObserver.observe(card);
         });
         if(!fresh.length&&feed.grid.children.length===0){
           const empty=document.createElement("p");
@@ -3322,7 +3379,16 @@ const goalkeepers = [
       const preloadDistance=Math.max(140,shortsScroller.clientHeight*0.45);
       if(remaining<=preloadDistance)loadFeed(shorts,true);
     };
-    shortsScroller.addEventListener("scroll",loadMoreWhenShortsAreNearlyFinished,{passive:true});
+    shortsScroller.addEventListener("scroll",()=>{
+      scheduleShortActivation();
+      loadMoreWhenShortsAreNearlyFinished();
+    },{passive:true});
+    if("IntersectionObserver" in window){
+      shortsPlaybackObserver=new IntersectionObserver(()=>scheduleShortActivation(),{
+        root:shortsScroller,
+        threshold:[0,0.25,0.45,0.55,0.7,0.85,1]
+      });
+    }
 
     if(onlineCfg.base){
       loadFeed(home,false);
