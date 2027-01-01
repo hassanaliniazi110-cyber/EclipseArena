@@ -3158,7 +3158,7 @@ const goalkeepers = [
 
     const shortsScroller=document.createElement("div");
     shortsScroller.id="youtubeShortsScroller";
-    shortsScroller.style.cssText="position:absolute;inset:42px 0 0;z-index:10;display:flex;flex-direction:column;align-items:center;width:100%;height:auto;box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scroll-snap-type:y mandatory;border-radius:0 0 10px 10px;background:#050705";
+    shortsScroller.style.cssText="position:absolute;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;width:100%;height:100%;box-sizing:border-box;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scroll-snap-type:y mandatory;border-radius:0;background:#050705";
     const shortsSentinel=document.createElement("div");
     shortsSentinel.id="youtubeShortsLoadSentinel";
     shortsSentinel.setAttribute("aria-hidden","true");
@@ -3166,8 +3166,8 @@ const goalkeepers = [
     shorts.section.insertBefore(shortsScroller,shorts.grid);
     shortsScroller.append(shorts.grid,shortsSentinel);
     shorts.section.style.cssText="position:absolute;inset:0;z-index:9;margin:0;padding:0;background:#050705;overflow:hidden";
-    shorts.section.querySelector(".youtube-section-title").style.cssText="position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;padding:10px 12px;background:#080b06;border-bottom:1px solid rgba(199,255,74,.25)";
-    shorts.grid.style.cssText="display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:100%;gap:0;padding:0;width:min(100%,420px);max-width:420px;height:100%;min-height:100%;margin:0 auto;box-sizing:border-box;flex:0 0 100%";
+    shorts.section.querySelector(".youtube-section-title").style.cssText="position:absolute;top:0;left:0;right:0;z-index:12;display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0;padding:8px 12px;box-sizing:border-box;background:linear-gradient(180deg,rgba(0,0,0,.68),rgba(0,0,0,0));border:0;pointer-events:none";
+    shorts.grid.style.cssText="display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:100%;gap:0;padding:0;width:auto;max-width:100%;height:100%;min-height:100%;aspect-ratio:9/16;margin:0 auto;box-sizing:border-box;flex:0 0 100%";
     shortsSentinel.style.cssText="height:8px;width:min(100%,420px);max-width:420px;flex:0 0 8px";
     shortsModeButton.addEventListener("click",()=>{
       const active=playerWrap.dataset.shortsMode!=="true";
@@ -3209,7 +3209,7 @@ const goalkeepers = [
         const img=document.createElement("img");
         img.src=video.thumbnail;img.alt="";img.loading="lazy";img.referrerPolicy="no-referrer";
         img.style.cssText=isShort
-          ?"position:absolute;inset:0;display:block;width:100%;height:100%;max-width:none;max-height:none;object-fit:contain;border-radius:0;background:#000"
+          ?"position:absolute;inset:0;display:block;width:100%;height:100%;max-width:none;max-height:none;object-fit:cover;border-radius:0;background:#000"
           :"display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:#000";
         card.appendChild(img);
       }
