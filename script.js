@@ -3186,8 +3186,8 @@ const goalkeepers = [
     const randomTerms=["football highlights","Minecraft gaming","Roblox gameplay","FC Mobile","funny videos","science discoveries","football skills","Minecraft shorts","Roblox shorts","football edits","animal clips","football skills tutorials"];
     const shortTerms=["football shorts","gaming shorts","Minecraft shorts","Roblox shorts","FC Mobile shorts","funny shorts","science shorts","animal shorts","football edits shorts","basketball shorts","football skills shorts","Minecraft builds shorts"];
     const state={
-      home:{batch:0,loading:false,seen:new Set()},
-      shorts:{batch:0,loading:false,seen:new Set()}
+      home:{batch:0,loading:false,seen:new Set(),query:"",pageToken:"",emptyQueries:0},
+      shorts:{batch:0,loading:false,seen:new Set(),query:"",pageToken:"",emptyQueries:0}
     };
     playerWrap.dataset.videoSelected=playerWrap.dataset.videoSelected||"false";
 
@@ -3312,20 +3312,34 @@ const goalkeepers = [
       feed.more.disabled=true;
       feed.more.textContent=isShort?"LOADING SHORTS…":"LOADING 3 VIDEOS…";
       const terms=isShort?shortTerms:randomTerms;
+      let continueAfterEmptyShortPage=false;
       try{
-        const query=terms[feedState.batch++%terms.length];
-        const url=onlineCfg.base+"/api/youtube/search?q="+encodeURIComponent(query)+"&type=video"+(isShort?"&duration=short":"");
-        const response=await fetch(url,{headers:{Accept:"application/json"}});
+        if(!feedState.query){
+          feedState.query=terms[feedState.batch++%terms.length];
+          feedState.pageToken="";
+        }
+        const params=new URLSearchParams({q:feedState.query,type:"video"});
+        if(isShort)params.set("duration","short");
+        if(feedState.pageToken)params.set("pageToken",feedState.pageToken);
+        const response=await fetch(onlineCfg.base+"/api/youtube/search?"+params.toString(),{headers:{Accept:"application/json"}});
         const data=await response.json().catch(()=>({}));
         if(!response.ok)throw new Error(data.error||"Could not load videos.");
         const results=Array.isArray(data.results)?data.results:[];
+        feedState.pageToken=String(data.nextPageToken||"");
+        if(!feedState.pageToken)feedState.query="";
         const fresh=[];
         for(const video of results){
           const id=String(video.resourceId||"");
           if(!/^[A-Za-z0-9_-]{11}$/.test(id)||feedState.seen.has(id)||fresh.some(item=>item.resourceId===id))continue;
           fresh.push(video);
-          if(fresh.length===3)break;
         }
+        if(fresh.length){
+          feedState.emptyQueries=0;
+          feed.grid.querySelector('[data-youtube-feed-empty="true"]')?.remove();
+        }else{
+          feedState.emptyQueries++;
+        }
+        continueAfterEmptyShortPage=isShort&&!fresh.length&&feedState.emptyQueries<terms.length;
         fresh.forEach(video=>{
           feedState.seen.add(String(video.resourceId));
           const card=cardFor(video,isShort);
@@ -3334,17 +3348,17 @@ const goalkeepers = [
         });
         if(!fresh.length&&feed.grid.children.length===0){
           const empty=document.createElement("p");
-          empty.textContent=isShort?"No short clips came back from YouTube. Try again.":"No videos came back from YouTube. Try again.";
+          empty.dataset.youtubeFeedEmpty="true";
+          empty.textContent=isShort?"Finding more Shorts…":"No videos came back from YouTube. Try again.";
           feed.grid.appendChild(empty);
         }
-        // Keep the random picker light; retain Shorts cards as a continuous session feed.
         if(!isShort){
           while(feed.grid.children.length>12)feed.grid.firstElementChild.remove();
-          feed.more.textContent=fresh.length?"LOAD 3 MORE":"TRY AGAIN";
+          feed.more.textContent=fresh.length?"LOAD MORE VIDEOS":"TRY AGAIN";
         }else{
-          shortAutoPaused=!fresh.length;
+          shortAutoPaused=!fresh.length&&!feedState.pageToken&&!feedState.query&&!continueAfterEmptyShortPage;
           feed.more.hidden=shortObserverActive&&!shortAutoPaused;
-          feed.more.textContent=fresh.length?"LOAD 3 MORE SHORTS":"RETRY SHORTS";
+          feed.more.textContent=fresh.length?"MORE SHORTS LOADING AUTOMATICALLY":"FINDING MORE SHORTS…";
         }
       }catch(error){
         feed.more.textContent=isShort?"RETRY SHORTS":"RETRY";
@@ -3357,6 +3371,9 @@ const goalkeepers = [
       }finally{
         feedState.loading=false;
         feed.more.disabled=false;
+        if(continueAfterEmptyShortPage&&!shortAutoPaused){
+          window.setTimeout(()=>loadFeed(feed,true),100);
+        }
       }
     }
 
